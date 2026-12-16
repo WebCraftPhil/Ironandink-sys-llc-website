@@ -49,7 +49,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="text-sm text-[var(--muted)]">
-            Effective Date: December 16, 2026 &middot; {BRAND.name} ({BRAND.address})
+            Effective Date: December 16, 2026 &middot; {BRAND.name} ({BRAND.cityState})
           </p>
         </header>
 

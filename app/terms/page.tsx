@@ -15,7 +15,7 @@ export default function TermsPage() {
             Terms of Service
           </h1>
           <p className="text-sm text-[var(--muted)]">
-            Effective Date: December 16, 2026 &middot; {BRAND.name} ({BRAND.address})
+            Effective Date: December 16, 2026 &middot; {BRAND.name} ({BRAND.cityState})
           </p>
         </header>
 

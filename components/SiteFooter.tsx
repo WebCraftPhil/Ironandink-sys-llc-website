@@ -9,9 +9,15 @@ export function SiteFooter() {
     <footer className="border-t border-slate-800 bg-[var(--ink)] text-slate-300">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4">
         <div className="space-y-3 md:col-span-2">
-          <p className="font-display text-2xl font-bold uppercase tracking-wide text-[var(--white)]">
-            {BRAND.name}
-          </p>
+          <Link href="/" className="inline-block" aria-label={BRAND.name}>
+            <img
+              src="/images/iron-ink-logo.webp"
+              alt={BRAND.name}
+              width={220}
+              height={56}
+              className="h-12 w-auto object-contain"
+            />
+          </Link>
           <p className="max-w-md text-sm leading-relaxed text-slate-300">
             Practical missed-call text-back, lead capture, and automated follow-up systems built
             for New Hampshire and New England service businesses.
@@ -19,7 +25,7 @@ export function SiteFooter() {
           <ul className="space-y-2 pt-2 text-sm">
             <li className="flex items-center gap-2">
               <MapPin className="h-4 w-4 shrink-0 text-[var(--blue)]" aria-hidden="true" />
-              <span>{BRAND.address}</span>
+              <span>{BRAND.cityState}</span>
             </li>
             <li className="flex items-center gap-2">
               <Phone className="h-4 w-4 shrink-0 text-[var(--blue)]" aria-hidden="true" />

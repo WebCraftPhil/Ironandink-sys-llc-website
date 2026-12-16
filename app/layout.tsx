@@ -12,6 +12,11 @@ export const metadata: Metadata = {
   },
   description:
     "Turn missed calls into booked jobs. Automated missed-call text-back, lead capture, and follow-up systems for Manchester, NH and New England trades.",
+  icons: {
+    icon: "/images/iron-ink-monogram.webp",
+    shortcut: "/images/iron-ink-monogram.webp",
+    apple: "/images/iron-ink-monogram.webp",
+  },
 };
 
 export default function RootLayout({

@@ -24,9 +24,13 @@ export function SiteHeader() {
           className="flex items-center gap-2.5 text-[var(--ink)] no-underline"
           aria-label="Iron & Ink Systems LLC Home"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--ink)] font-display text-lg font-extrabold tracking-tight text-[var(--white)]">
-            I&amp;I
-          </span>
+          <img
+            src="/images/iron-ink-monogram.webp"
+            alt="Iron & Ink Systems LLC monogram"
+            width={36}
+            height={36}
+            className="h-9 w-9 rounded-lg bg-[var(--ink)] object-contain p-0.5"
+          />
           <span className="flex flex-col leading-none">
             <span className="font-display text-xl font-bold uppercase tracking-wide text-[var(--ink)]">
               Iron &amp; Ink

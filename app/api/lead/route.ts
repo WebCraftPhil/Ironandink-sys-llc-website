@@ -1,4 +1,4 @@
-import { CONSENT_TEXT, CONSENT_VERSION } from "@/lib/constants";
+import { BRAND, CONSENT_TEXT, CONSENT_VERSION } from "@/lib/constants";
 import { deliverClaimedLead } from "@/lib/lead-delivery";
 import { validateLeadPayload } from "@/lib/lead-schema";
 import {
@@ -242,7 +242,7 @@ export async function handleLeadPost(
     return Response.json(
       {
         ok: false,
-        error: "Lead storage is not configured. Please call (603) 691-1742.",
+        error: `Lead storage is not configured. Please call ${BRAND.phoneDisplay}.`,
       },
       { status: 503 },
     );
@@ -293,7 +293,7 @@ export async function handleLeadPost(
     return Response.json(
       {
         ok: false,
-        error: "We could not save your request right now. Please call (603) 691-1742.",
+        error: `We could not save your request right now. Please call ${BRAND.phoneDisplay}.`,
       },
       { status: 503 },
     );

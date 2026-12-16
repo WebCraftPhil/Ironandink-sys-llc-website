@@ -350,15 +350,23 @@ export default function HomePage() {
       {/* About Phil */}
       <section id="about" className="border-b border-[var(--line)] bg-[var(--navy)] py-16 text-[var(--white)] sm:py-20">
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
-            <h2 className="font-display text-4xl font-bold uppercase text-[var(--white)] sm:text-5xl">
-              About Phil Greene &amp; Iron &amp; Ink Systems
-            </h2>
+          <div className="space-y-5 lg:col-span-7">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+              <img
+                src="/images/phil-greene.webp"
+                alt="Phil Greene, Founder of Iron & Ink Systems LLC"
+                width={112}
+                height={112}
+                className="h-24 w-24 shrink-0 rounded-2xl border border-slate-600 object-cover shadow-md sm:h-28 sm:w-28"
+              />
+              <h2 className="font-display text-4xl font-bold uppercase text-[var(--white)] sm:text-5xl">
+                About Phil Greene &amp; Iron &amp; Ink Systems
+              </h2>
+            </div>
             <p className="text-base leading-relaxed text-slate-200">
-              Based right here at {BRAND.address}, Iron &amp; Ink Systems LLC was built with one
-              goal: give hardworking local contractors and service businesses the same fast,
-              reliable follow-up systems big franchises use—without the agency fluff or bloated
-              retainers.
+              Based in {BRAND.cityState}, Iron &amp; Ink Systems LLC was built with one goal: give
+              hardworking local contractors and service businesses the same fast, reliable
+              follow-up systems big franchises use—without the agency fluff or bloated retainers.
             </p>
             <p className="text-base leading-relaxed text-slate-300">
               When you work with Iron &amp; Ink, you talk directly to the person building and
@@ -372,8 +380,8 @@ export default function HomePage() {
             </h3>
             <dl className="mt-4 space-y-3 text-sm">
               <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-400">Office</dt>
-                <dd className="font-medium text-slate-100">{BRAND.address}</dd>
+                <dt className="text-xs uppercase tracking-wider text-slate-400">Service Area</dt>
+                <dd className="font-medium text-slate-100">{BRAND.cityState} &amp; New England</dd>
               </div>
               <div>
                 <dt className="text-xs uppercase tracking-wider text-slate-400">Phone</dt>
