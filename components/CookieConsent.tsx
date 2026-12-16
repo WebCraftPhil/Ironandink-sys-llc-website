@@ -21,7 +21,7 @@ export function CookieConsent() {
   const [loaded, setLoaded] = useState(false);
   const [bannerOpen, setBannerOpen] = useState(false);
 
-  const ga4Id = process.env.NEXT_PUBLIC_GA4_ID || BRAND.ga4Id;
+  const ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim() ?? "";
 
   useEffect(() => {
     try {

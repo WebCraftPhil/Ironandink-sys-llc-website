@@ -47,10 +47,13 @@ export async function handleLeadRetryPost(
   const webhookSecret =
     deps.env?.N8N_WEBHOOK_SECRET ?? workerEnv?.N8N_WEBHOOK_SECRET ?? process.env.N8N_WEBHOOK_SECRET;
   const cronSecret =
-    deps.env?.CRON_SECRET ?? workerEnv?.CRON_SECRET ?? process.env.CRON_SECRET ?? webhookSecret;
+    deps.env?.CRON_SECRET ?? workerEnv?.CRON_SECRET ?? process.env.CRON_SECRET;
 
   if (!cronSecret) {
-    return Response.json({ ok: false, error: "Retry endpoint is not configured." }, { status: 503 });
+    return Response.json(
+      { ok: false, error: "CRON_SECRET is not configured." },
+      { status: 503 },
+    );
   }
 
   const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";

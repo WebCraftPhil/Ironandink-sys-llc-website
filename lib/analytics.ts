@@ -46,7 +46,7 @@ export function hasAnalyticsConsent(): boolean {
   }
 }
 
-export function revokeGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID || BRAND.ga4Id): void {
+export function revokeGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim() ?? ""): void {
   if (typeof window === "undefined") return;
 
   const win = window as unknown as Record<string, unknown> & {
@@ -80,7 +80,7 @@ export function revokeGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID || BRAN
   }
 }
 
-export function grantGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID || BRAND.ga4Id): void {
+export function grantGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim() ?? ""): void {
   if (typeof window === "undefined") return;
   const win = window as unknown as Record<string, unknown> & {
     gtag?: (...args: unknown[]) => void;
@@ -98,7 +98,8 @@ export function trackConversion(
   params: Record<string, unknown> = {},
 ): void {
   if (!hasAnalyticsConsent() || typeof window === "undefined") return;
-  const ga4Id = process.env.NEXT_PUBLIC_GA4_ID || BRAND.ga4Id;
+  const ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim() ?? "";
+  if (!ga4Id) return;
   const win = window as unknown as Record<string, unknown> & {
     gtag?: (...args: unknown[]) => void;
   };

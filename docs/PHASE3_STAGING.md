@@ -4,67 +4,78 @@ This runbook prepares an isolated staging deployment of the **Iron & Ink Systems
 
 ---
 
-## 1. Supabase Staging Migrations
+## 1. Dedicated Staging Supabase Project & Migrations
 
-Apply both migrations in order to your staging (or dedicated) Supabase project:
+Use a **dedicated staging Supabase project** (separate `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`) to guarantee complete database isolation from production.
+
+Apply all three migrations in order:
 
 1. [`supabase/migrations/0001_create_leads_table.sql`](../supabase/migrations/0001_create_leads_table.sql)
    - Creates `public.leads` with `submission_id` uniqueness, status check (`pending`, `processing`, `completed`, `failed`), consent audit fields, and RLS locked to `service_role`.
 2. [`supabase/migrations/0002_phase25_durability_and_rate_limit.sql`](../supabase/migrations/0002_phase25_durability_and_rate_limit.sql)
-   - Adds `next_retry_at`, `processing_started_at`, `max_retries`, and `n8n_execution_id`.
-   - Creates atomic RPCs `public.claim_lead_for_delivery`, `public.claim_due_leads`, and `public.check_rate_limit` (shared-state rate limiting across Worker isolates).
+   - Adds `next_retry_at`, `processing_started_at`, `max_retries`, `n8n_execution_id`, `claim_lead_for_delivery`, `claim_due_leads`, and `check_rate_limit`.
+3. [`supabase/migrations/0003_phase3_durability_hardening.sql`](../supabase/migrations/0003_phase3_durability_hardening.sql)
+   - Enforces a safe `>= 60s` floor on stale job claim expiration and `retry_count < max_retries` ceiling in SQL.
+   - Adds `public.n8n_processed_leads` and atomic `public.claim_n8n_execution(p_submission_id, p_execution_id)` RPC for durable downstream n8n deduplication.
 
-Verify in Supabase SQL Editor that `public.leads` and `public.rate_limits` have RLS enabled and no `anon`/`authenticated` grants.
+Verify in Supabase SQL Editor that `public.leads`, `public.rate_limits`, and `public.n8n_processed_leads` have RLS enabled and no `anon`/`authenticated` grants.
 
 ---
 
-## 2. Cloudflare Workers Staging Environment & Secrets
+## 2. Separate Cloudflare Staging Worker & Secrets
 
-Create a staging Turnstile widget in Cloudflare Dashboard covering only your staging `*.workers.dev` hostname (and `localhost` for local dev if desired—never use the public dummy `1x0000...` key in deployed environments).
+[`cloudflare.config.ts`](../cloudflare.config.ts) explicitly separates Worker names by `CLOUDFLARE_ENV`:
+- **Staging (default / `CLOUDFLARE_ENV=staging`):** `iron-and-ink-website-staging` (`pnpm run deploy:staging`)
+- **Production (`CLOUDFLARE_ENV=production`):** `iron-and-ink-website` (`pnpm run deploy:prod`)
 
-Configure secrets on the staging Worker (never commit secrets or paste them into chat):
+Local `.dev.vars` and `.dev.vars.*` files are gitignored. Never commit secrets or paste them into chat.
+
+Configure **staging** build-time vars and Worker secrets:
+- **GA4:** Leave `NEXT_PUBLIC_GA4_ID` **unset** in staging (or set to a dedicated GA4 test property). Production GA4 (`G-QLW5MJWZ59`) is never loaded unless explicitly configured.
+- **Turnstile:** Create a dedicated staging Turnstile widget covering only your `*.workers.dev` staging hostname. Never use the public dummy `1x0000...` key in deployed environments.
+- **Dedicated `CRON_SECRET`:** Generate a distinct `CRON_SECRET` separate from `N8N_WEBHOOK_SECRET` (`/api/lead/retry` requires `CRON_SECRET` and does not fall back to `N8N_WEBHOOK_SECRET`).
 
 ```bash
-# Public build-time vars (set in .env.local for local dev or Cloudflare Worker vars)
-NEXT_PUBLIC_TURNSTILE_SITEKEY=<staging-turnstile-sitekey>
-NEXT_PUBLIC_GA4_ID=G-QLW5MJWZ59
+# Deploy staging Worker (uses iron-and-ink-website-staging)
+pnpm run deploy:staging
 
-# Server-only Worker secrets
-npx cf workers secret put SUPABASE_URL
-npx cf workers secret put SUPABASE_SERVICE_ROLE_KEY
-npx cf workers secret put N8N_WEBHOOK_URL          # https://n8n-with-ai-assistant-knbp.srv1369701.hstgr.cloud/webhook/iron-ink-lead-capture-staging
-npx cf workers secret put N8N_WEBHOOK_SECRET       # Must match n8n staging headerAuth credential
-npx cf workers secret put CRON_SECRET              # Used by n8n recovery scheduler -> /api/lead/retry
-npx cf workers secret put TURNSTILE_SECRET         # Staging Turnstile secret
-npx cf workers secret put TURNSTILE_HOSTNAMES      # e.g. iron-and-ink-website-staging.<subdomain>.workers.dev
+# Bind server-only secrets to iron-and-ink-website-staging
+npx cf workers secrets put SUPABASE_URL --worker iron-and-ink-website-staging
+npx cf workers secrets put SUPABASE_SERVICE_ROLE_KEY --worker iron-and-ink-website-staging
+npx cf workers secrets put N8N_WEBHOOK_URL --worker iron-and-ink-website-staging
+npx cf workers secrets put N8N_WEBHOOK_SECRET --worker iron-and-ink-website-staging
+npx cf workers secrets put CRON_SECRET --worker iron-and-ink-website-staging
+npx cf workers secrets put TURNSTILE_SECRET --worker iron-and-ink-website-staging
+npx cf workers secrets put TURNSTILE_HOSTNAMES --worker iron-and-ink-website-staging
 ```
-
-Optional: bind a Cloudflare Workers Rate Limiting binding (`RATE_LIMITER`) in `cloudflare.config.ts` if you want edge-layer rate limiting ahead of `SupabaseRateLimiter`.
 
 ---
 
-## 3. Isolated n8n Staging Workflows (No Live CRM/Email Side Effects)
+## 3. Isolated n8n Staging Workflows & Durable Deduplication
 
-Two isolated workflows were created in n8n (currently **inactive** so nothing runs until you attach credentials):
+Two isolated workflows exist in n8n (currently **inactive**):
 
-1. **`Iron & Ink Systems - Lead Capture (Staging Test)`** (ID: `UE9qAPvs6uNy6dZs`)
-   - Webhook path: `POST /webhook/iron-ink-lead-capture-staging`
-   - Update its `Webhook - Staging Lead Capture` credential from the auto-assigned placeholder (`Pexels`) to a dedicated `httpHeaderAuth` credential (`Header Name: X-IronInk-Webhook-Secret`, `Value: <N8N_WEBHOOK_SECRET>`).
-   - Enforces `submission_id` / `Idempotency-Key` deduplication via workflow static data and returns `{ ok: true, completed: true, status: "completed", staging: true, submissionId, executionId }` with **zero** HubSpot, email, or SMS side effects.
-   - Activate **only** this staging workflow when testing. Leave `Iron & Ink Systems - Website Lead Capture & Follow-Up` (`3ZajO8nidrRkRyOm`) inactive until production cutover.
+1. **`Iron & Ink Systems - Lead Capture (Staging Test)`** (`UE9qAPvs6uNy6dZs`)
+   - Path: `POST /webhook/iron-ink-lead-capture-staging`
+   - **Credential Replacement Required:** Replace the auto-assigned `Pexels` placeholder credential on `Webhook - Staging Lead Capture` with a dedicated `httpHeaderAuth` credential (`Header Name: X-IronInk-Webhook-Secret`, `Value: <N8N_WEBHOOK_SECRET>`).
+   - Returns `{ ok: true, completed: true, status: "completed", staging: true, submissionId, executionId }` with zero HubSpot, email, or SMS side effects.
 
-2. **`Iron & Ink Systems - Lead Recovery Scheduler (Staging)`** (ID: `MGq7d97X7yYrDbov`)
-   - Runs every 5 minutes and sends `POST` to `https://<your-staging-worker>.workers.dev/api/lead/retry`.
-   - Attach an `httpHeaderAuth` credential (`Header Name: Authorization`, `Value: Bearer <CRON_SECRET>`), update the URL to your deployed staging `workers.dev` URL, and set Error Workflow to `Iron & Ink - Central Error Handler` (`Wd4xfEPDpOAlwNC1`) before activating.
+2. **`Iron & Ink Systems - Lead Recovery Scheduler (Staging)`** (`MGq7d97X7yYrDbov`)
+   - Runs every 5 minutes and sends `POST` to your deployed `https://iron-and-ink-website-staging.<subdomain>.workers.dev/api/lead/retry`.
+   - Attach a dedicated `httpHeaderAuth` credential (`Header Name: Authorization`, `Value: Bearer <CRON_SECRET>`) and set Error Workflow to `Iron & Ink - Central Error Handler` (`Wd4xfEPDpOAlwNC1`).
+
+### Pre-Production Requirement: Durable Atomic n8n Deduplication
+Before enabling `Iron & Ink Systems - Website Lead Capture & Follow-Up` (`3ZajO8nidrRkRyOm`) for production communications:
+1. Replace `$getWorkflowStaticData('global')` in `Check Duplicate Submission` with an HTTP Request node calling Supabase `POST /rest/v1/rpc/claim_n8n_execution` (`{ "p_submission_id": "<submission_id>", "p_execution_id": "{{ $execution.id }}" }`) using a `service_role` credential.
+2. Only proceed with HubSpot/email mutations when `claimed === true`.
+3. Update `Respond 200 - Lead Captured` to include `completed: true, status: "completed", executionId: $execution.id` only after all required CRM/email steps succeed. Do not emit `completed: true` on suppressed duplicates unless the original execution is verified complete.
 
 ---
 
 ## 4. End-to-End Staging Verification Checklist
 
-1. **Smoke & Pages:** Load `/`, `/demo/`, `/pricing/`, `/lead-leak-audit/`, `/privacy/`, `/terms/`, `/cookies/` on the staging URL. Confirm zero console errors, zero HighLevel/Termly/Meta scripts, and GA4 `G-QLW5MJWZ59` only loads after clicking **Accept Analytics** (and clears `_ga*` cookies on **Essential Only**).
-2. **Turnstile & Validation:** Submit a form with `companyFax` filled (expect `400`), missing boolean consent (expect `400`), and invalid Turnstile token (expect `403`).
-3. **Happy Path & Idempotency:** Submit a valid lead on `/` or `/demo/`:
-   - Confirm row created in `public.leads` with `status = 'completed'`, `n8n_execution_id` populated, and server-generated `consent_timestamp`.
-   - Replay the exact same `submission_id` -> `/api/lead` returns `200 { ok: true, duplicate: true }` without re-calling n8n.
-4. **Durable Recovery Test:** Temporarily deactivate `UE9qAPvs6uNy6dZs` (or point `N8N_WEBHOOK_URL` to a 503 endpoint), submit a lead, and verify `public.leads` records `status = 'failed'`, `retry_count = 3`, and a future `next_retry_at`. Re-enable `UE9qAPvs6uNy6dZs`, invoke `POST /api/lead/retry` with `Authorization: Bearer <CRON_SECRET>` (or let `MGq7d97X7yYrDbov` run), and confirm the row transitions to `completed`.
+1. **Smoke & GA4 Isolation:** Load `/`, `/demo/`, `/pricing/`, `/lead-leak-audit/`, `/privacy/`, `/terms/`, `/cookies/` on staging. Confirm zero console errors and verify no GA4 requests fire unless a dedicated test property is configured and accepted.
+2. **Validation & Security:** Submit `companyFax` filled (`400`), non-boolean consent (`400`), invalid Turnstile token (`403`), and unauthorized `POST /api/lead/retry` (`401`).
+3. **Happy Path & Idempotency:** Submit a valid lead -> confirm `public.leads` row transitions to `completed` with `n8n_execution_id`; replay same `submission_id` -> `200 { ok: true, duplicate: true }` without re-calling n8n.
+4. **Durable Recovery & Ceiling:** Temporarily deactivate `UE9qAPvs6uNy6dZs`, submit a lead -> verify `status = 'failed'`, `retry_count = 3`, and future `next_retry_at`. Re-enable `UE9qAPvs6uNy6dZs`, invoke `POST /api/lead/retry` with `Authorization: Bearer <CRON_SECRET>`, and confirm transition to `completed`.
 5. **Rate Limit Test:** Send >8 requests in 10 minutes from one IP and verify `429` with `Retry-After`.

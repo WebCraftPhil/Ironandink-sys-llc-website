@@ -56,9 +56,7 @@ function parseN8nAck(rawText: string): {
     const explicitCompleted =
       parsed.completed === true ||
       parsed.status === "completed" ||
-      parsed.workflowStatus === "completed" ||
-      (parsed.ok === true && parsed.duplicate === true) ||
-      (parsed.ok === true && parsed.email1Sent === true);
+      parsed.workflowStatus === "completed";
     return { explicitCompleted, executionId };
   } catch {
     return { explicitCompleted: false };
@@ -80,6 +78,10 @@ export async function forwardLeadToN8n({
   let lastHttpStatus: number | undefined;
   let statusUpdateFailed = false;
 
+  const maxRetries = Math.max(1, lead.max_retries ?? 5);
+  const currentRetries = Math.max(0, lead.retry_count ?? 0);
+  const remainingBudget = Math.max(0, maxRetries - currentRetries);
+
   async function reportAttempt(payload: Parameters<NonNullable<ForwardToN8nOptions["onAttempt"]>>[0]) {
     if (!onAttempt) return;
     const res = await onAttempt(payload);
@@ -97,9 +99,28 @@ export async function forwardLeadToN8n({
     }
   }
 
+  if (remainingBudget === 0) {
+    const ceilingError = `Retry ceiling reached (${currentRetries}/${maxRetries})`;
+    await reportAttempt({
+      attemptNumber: 0,
+      timestamp: new Date().toISOString(),
+      status: "failed",
+      nextRetryAt: undefined,
+      error: ceilingError,
+    });
+    return {
+      ok: false,
+      deliveryState: "failed",
+      attempts: 0,
+      statusUpdateFailed,
+      error: ceilingError,
+    };
+  }
+
+  const effectiveMaxAttempts = Math.min(maxAttempts, remainingBudget);
   let priorDeliveryAcknowledged = false;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+  for (let attempt = 1; attempt <= effectiveMaxAttempts; attempt += 1) {
     const timestamp = new Date().toISOString();
 
     const pre = await (onAttempt
@@ -265,13 +286,13 @@ export async function forwardLeadToN8n({
 
       const retryable = response.status >= 500 || response.status === 408 || response.status === 429;
       if (!retryable) {
-        const totalRetries = (lead.retry_count ?? 0) + attempt;
+        const totalRetries = currentRetries + attempt;
         await reportAttempt({
           attemptNumber: attempt,
           timestamp: new Date().toISOString(),
           status: "failed",
           httpStatus: lastHttpStatus,
-          nextRetryAt: computeNextRetryAt(totalRetries),
+          nextRetryAt: totalRetries < maxRetries ? computeNextRetryAt(totalRetries) : undefined,
           error: lastError,
         });
         return {
@@ -287,25 +308,25 @@ export async function forwardLeadToN8n({
       lastError = err instanceof Error ? err.message : "Network error forwarding to n8n";
     }
 
-    if (attempt < maxAttempts) {
+    if (attempt < effectiveMaxAttempts) {
       await sleepImpl(baseDelayMs * Math.pow(2, attempt - 1));
     }
   }
 
-  const totalRetries = (lead.retry_count ?? 0) + maxAttempts;
+  const totalRetries = currentRetries + effectiveMaxAttempts;
   await reportAttempt({
-    attemptNumber: maxAttempts,
+    attemptNumber: effectiveMaxAttempts,
     timestamp: new Date().toISOString(),
     status: "failed",
     httpStatus: lastHttpStatus,
-    nextRetryAt: computeNextRetryAt(totalRetries),
+    nextRetryAt: totalRetries < maxRetries ? computeNextRetryAt(totalRetries) : undefined,
     error: lastError,
   });
 
   return {
     ok: false,
     deliveryState: "failed",
-    attempts: maxAttempts,
+    attempts: effectiveMaxAttempts,
     httpStatus: lastHttpStatus,
     statusUpdateFailed,
     error: lastError,

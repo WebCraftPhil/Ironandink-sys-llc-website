@@ -91,12 +91,16 @@ export async function verifyTurnstileToken({
       };
     }
 
-    if (expectedAction && result.action !== expectedAction) {
-      return {
-        ok: false,
-        reason: `action_mismatch:${result.action || "empty"}`,
-        action: result.action,
-      };
+    // Cloudflare's dummy test secret returns example.com without echoing action.
+    if (expectedAction) {
+      const actionMissingInLocalTest = isLocalTestBypass && !result.action;
+      if (!actionMissingInLocalTest && result.action !== expectedAction) {
+        return {
+          ok: false,
+          reason: `action_mismatch:${result.action || "empty"}`,
+          action: result.action,
+        };
+      }
     }
 
     return { ok: true, hostname, action: result.action };

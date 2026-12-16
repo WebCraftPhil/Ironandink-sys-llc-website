@@ -178,7 +178,7 @@ describe("POST /api/lead", () => {
         return new Response(null, { status: 204 });
       }
       if (url.includes("n8n.example.com")) {
-        return Response.json({ message: "Workflow was started" }, { status: 200 });
+        return Response.json({ ok: true, email1Sent: true }, { status: 200 });
       }
       throw new Error(`Unexpected fetch: ${url}`);
     };
@@ -292,9 +292,9 @@ describe("POST /api/lead", () => {
     expect(lastPatch?.status).toBe("processing");
   });
 
-  it("rejects Turnstile test secret in production while allowing example.com in local dev", async () => {
-    const mockFetch: typeof fetch = async () =>
-      Response.json({ success: true, hostname: "example.com", action: "home_lead" });
+  it("rejects Turnstile test secret in production while allowing dummy response without action in local dev", async () => {
+    const mockFetchNoAction: typeof fetch = async () =>
+      Response.json({ success: true, hostname: "example.com" });
 
     const prodResult = await verifyTurnstileToken({
       token: "tok",
@@ -302,7 +302,7 @@ describe("POST /api/lead", () => {
       expectedHostnames: new Set(["ironandinksystems.com"]),
       expectedAction: "home_lead",
       isProduction: true,
-      fetchImpl: mockFetch,
+      fetchImpl: mockFetchNoAction,
     });
     expect(prodResult.ok).toBe(false);
     expect(prodResult.reason).toBe("test_secret_disallowed_in_production");
@@ -313,7 +313,7 @@ describe("POST /api/lead", () => {
       expectedHostnames: new Set(["localhost"]),
       expectedAction: "home_lead",
       isProduction: false,
-      fetchImpl: mockFetch,
+      fetchImpl: mockFetchNoAction,
     });
     expect(devResult.ok).toBe(true);
   });
@@ -339,13 +339,34 @@ describe("POST /api/lead", () => {
 });
 
 describe("POST /api/lead/retry", () => {
-  it("requires auth and durably recovers due/stale leads", async () => {
+  it("requires dedicated CRON_SECRET without falling back to N8N_WEBHOOK_SECRET", async () => {
+    const missingCron = await handleLeadRetryPost(
+      new Request("https://ironandinksystems.com/api/lead/retry", {
+        method: "POST",
+        headers: { Authorization: "Bearer super-secret-n8n" },
+      }),
+      { env: { ...TEST_ENV, CRON_SECRET: undefined } },
+    );
+    expect(missingCron.status).toBe(503);
+
+    const wrongSecret = await handleLeadRetryPost(
+      new Request("https://ironandinksystems.com/api/lead/retry", {
+        method: "POST",
+        headers: { Authorization: "Bearer super-secret-n8n" },
+      }),
+      { env: { ...TEST_ENV, CRON_SECRET: "dedicated-cron-secret" } },
+    );
+    expect(wrongSecret.status).toBe(401);
+  });
+
+  it("enforces max_retries ceiling and durably recovers due/stale leads", async () => {
     const unauth = await handleLeadRetryPost(
       new Request("https://ironandinksystems.com/api/lead/retry", { method: "POST" }),
-      { env: TEST_ENV },
+      { env: { ...TEST_ENV, CRON_SECRET: "dedicated-cron-secret" } },
     );
     expect(unauth.status).toBe(401);
 
+    const patches: Array<Record<string, unknown>> = [];
     const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       const method = init?.method ?? "GET";
@@ -357,8 +378,24 @@ describe("POST /api/lead/retry", () => {
             submission_id: "33333333-3333-4333-8333-333333333333",
             source_page: "demo",
             retry_count: 1,
+            max_retries: 5,
             first_name: "Sam",
             email: "sam@example.com",
+            marketing_consent: false,
+            sms_consent: false,
+            consent_timestamp: "2026-12-16T21:00:00.000Z",
+            consent_version: CONSENT_VERSION,
+            consent_text: CONSENT_TEXT,
+            created_at: "2026-12-16T21:00:00.000Z",
+          },
+          {
+            id: "row-exhausted",
+            submission_id: "44444444-4444-4444-8444-444444444444",
+            source_page: "home",
+            retry_count: 5,
+            max_retries: 5,
+            first_name: "Max",
+            email: "max@example.com",
             marketing_consent: false,
             sms_consent: false,
             consent_timestamp: "2026-12-16T21:00:00.000Z",
@@ -369,6 +406,7 @@ describe("POST /api/lead/retry", () => {
         ]);
       }
       if (url.includes("/rest/v1/leads") && method === "PATCH") {
+        patches.push(JSON.parse(String(init?.body ?? "{}")));
         return new Response(null, { status: 204 });
       }
       if (url.includes("n8n.example.com")) {
@@ -380,19 +418,25 @@ describe("POST /api/lead/retry", () => {
     const res = await handleLeadRetryPost(
       new Request("https://ironandinksystems.com/api/lead/retry", {
         method: "POST",
-        headers: { Authorization: "Bearer super-secret-n8n" },
+        headers: { Authorization: "Bearer dedicated-cron-secret" },
       }),
-      { env: TEST_ENV, fetchImpl: mockFetch, sleepImpl: async () => {} },
+      {
+        env: { ...TEST_ENV, CRON_SECRET: "dedicated-cron-secret" },
+        fetchImpl: mockFetch,
+        sleepImpl: async () => {},
+      },
     );
 
     expect(res.status).toBe(200);
     const json = (await res.json()) as {
       ok: boolean;
       claimedCount: number;
-      results: Array<{ deliveryState: string }>;
+      results: Array<{ deliveryState: string; attempts: number }>;
     };
     expect(json.ok).toBe(true);
-    expect(json.claimedCount).toBe(1);
+    expect(json.claimedCount).toBe(2);
     expect(json.results[0]?.deliveryState).toBe("completed");
+    expect(json.results[1]?.deliveryState).toBe("failed");
+    expect(json.results[1]?.attempts).toBe(0);
   });
 });
