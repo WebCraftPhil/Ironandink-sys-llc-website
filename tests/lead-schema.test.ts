@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { validateLeadPayload } from "@/lib/lead-schema";
+
+const VALID_PAYLOAD = {
+  submission_id: "11111111-1111-4111-8111-111111111111",
+  source_page: "home",
+  first_name: "Phil",
+  last_name: "Greene",
+  email: "phil@example.com",
+  phone: "(603) 555-0199",
+  company: "Granite Plumbing",
+  marketing_consent: false,
+  sms_consent: true,
+  turnstile_token: "test-token",
+  companyFax: "",
+};
+
+describe("validateLeadPayload", () => {
+  it("accepts a valid payload and normalizes email", () => {
+    const res = validateLeadPayload({ ...VALID_PAYLOAD, email: "  Phil@Example.com " });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.email).toBe("phil@example.com");
+      expect(res.data.first_name).toBe("Phil");
+    }
+  });
+
+  it("rejects honeypot submissions when companyFax is populated", () => {
+    const res = validateLeadPayload({ ...VALID_PAYLOAD, companyFax: "555-1234" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("honeypot");
+    }
+  });
+
+  it("requires a valid 10-digit phone when sms_consent is true", () => {
+    const res = validateLeadPayload({ ...VALID_PAYLOAD, phone: "123", sms_consent: true });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("validation_error");
+      expect(res.fieldErrors?.phone).toBeTruthy();
+    }
+  });
+
+  it("rejects invalid submission_id UUIDs and out-of-range audit scores", () => {
+    const res = validateLeadPayload({
+      ...VALID_PAYLOAD,
+      submission_id: "not-a-uuid",
+      audit_score: 120,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.fieldErrors?.submission_id).toBeTruthy();
+      expect(res.fieldErrors?.audit_score).toBeTruthy();
+    }
+  });
+});
