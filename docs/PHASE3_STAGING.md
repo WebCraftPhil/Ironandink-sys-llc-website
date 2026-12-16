@@ -40,13 +40,13 @@ Configure **staging** build-time vars and Worker secrets:
 pnpm run deploy:staging
 
 # Bind server-only secrets to iron-and-ink-website-staging
-npx cf workers secrets put SUPABASE_URL --worker iron-and-ink-website-staging
-npx cf workers secrets put SUPABASE_SERVICE_ROLE_KEY --worker iron-and-ink-website-staging
-npx cf workers secrets put N8N_WEBHOOK_URL --worker iron-and-ink-website-staging
-npx cf workers secrets put N8N_WEBHOOK_SECRET --worker iron-and-ink-website-staging
-npx cf workers secrets put CRON_SECRET --worker iron-and-ink-website-staging
-npx cf workers secrets put TURNSTILE_SECRET --worker iron-and-ink-website-staging
-npx cf workers secrets put TURNSTILE_HOSTNAMES --worker iron-and-ink-website-staging
+npx cf workers secrets update SUPABASE_URL --worker iron-and-ink-website-staging
+npx cf workers secrets update SUPABASE_SERVICE_ROLE_KEY --worker iron-and-ink-website-staging
+npx cf workers secrets update N8N_WEBHOOK_URL --worker iron-and-ink-website-staging
+npx cf workers secrets update N8N_WEBHOOK_SECRET --worker iron-and-ink-website-staging
+npx cf workers secrets update CRON_SECRET --worker iron-and-ink-website-staging
+npx cf workers secrets update TURNSTILE_SECRET --worker iron-and-ink-website-staging
+npx cf workers secrets update TURNSTILE_HOSTNAMES --worker iron-and-ink-website-staging
 ```
 
 ---
@@ -64,11 +64,14 @@ Two isolated workflows exist in n8n (currently **inactive**):
    - Runs every 5 minutes and sends `POST` to your deployed `https://iron-and-ink-website-staging.<subdomain>.workers.dev/api/lead/retry`.
    - Attach a dedicated `httpHeaderAuth` credential (`Header Name: Authorization`, `Value: Bearer <CRON_SECRET>`) and set Error Workflow to `Iron & Ink - Central Error Handler` (`Wd4xfEPDpOAlwNC1`).
 
+**Activation order (before Section 4 happy-path checks):** after credentials are configured, activate **only** these two isolated staging workflows (`UE9qAPvs6uNy6dZs`, `MGq7d97X7yYrDbov`) so the staging capture webhook and recovery scheduler are available. Do **not** activate the production workflow `3ZajO8nidrRkRyOm` in staging.
+
 ### Pre-Production Requirement: Durable Atomic n8n Deduplication
 Before enabling `Iron & Ink Systems - Website Lead Capture & Follow-Up` (`3ZajO8nidrRkRyOm`) for production communications:
-1. Replace `$getWorkflowStaticData('global')` in `Check Duplicate Submission` with an HTTP Request node calling Supabase `POST /rest/v1/rpc/claim_n8n_execution` (`{ "p_submission_id": "<submission_id>", "p_execution_id": "{{ $execution.id }}" }`) using a `service_role` credential.
-2. Only proceed with HubSpot/email mutations when `claimed === true`.
-3. Update `Respond 200 - Lead Captured` to include `completed: true, status: "completed", executionId: $execution.id` only after all required CRM/email steps succeed. Do not emit `completed: true` on suppressed duplicates unless the original execution is verified complete.
+1. Replace `$getWorkflowStaticData('global')` in `Check Duplicate Submission` with an HTTP Request node calling Supabase `POST /rest/v1/rpc/claim_n8n_execution` (`{ "p_submission_id": "<submission_id>", "p_execution_id": "{{ $execution.id }}", "p_stale_after_seconds": 120 }`) using a `service_role` credential.
+2. Only proceed with HubSpot/email mutations when `claimed === true`. If `claimed === false` and `completed_at` is null, treat it as an active/unfinished duplicate execution (do not re-run side effects); only suppress as a duplicate when `completed_at` is present (or after verifying the original completed).
+3. On full success (all required CRM/email steps completed), mark the claim complete via `PATCH /rest/v1/n8n_processed_leads?submission_id=eq.<submission_id>` with `{ "completed_at": "<now ISO>", "execution_id": "{{ $execution.id }}" }` (service_role). Do **not** mark `completed_at` on partial/failure paths.
+4. Update `Respond 200 - Lead Captured` to include `completed: true, status: "completed", executionId: $execution.id` only after step 3 succeeds. This allows failed/unfinished executions to be reclaimed after the stale floor while completed executions remain suppressed.
 
 ---
 

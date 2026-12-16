@@ -131,9 +131,19 @@ export class SupabaseRateLimiter implements RateLimiter {
           p_limit: this.limit,
           p_window_seconds: this.windowSeconds,
         }),
+        redirect: "manual",
         signal: AbortSignal.timeout(5_000),
       });
 
+      if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+        console.error(
+          JSON.stringify({
+            event: "supabase_rate_limit_redirect_blocked",
+            status: response.status,
+          }),
+        );
+        return this.fallback.check(key);
+      }
       if (!response.ok) {
         console.error(
           JSON.stringify({
@@ -182,18 +192,11 @@ function isProbablyIp(value: string): boolean {
 }
 
 export function extractClientIp(headers: Headers): string {
-  // Cloudflare sets CF-Connecting-IP; prefer it as the trusted client IP on CF ingress.
+  // Cloudflare sets CF-Connecting-IP on Worker ingress; treat it as the trusted client IP.
   const cfIp = headers.get("cf-connecting-ip")?.trim();
   if (cfIp && isProbablyIp(cfIp)) return cfIp;
 
-  // Only trust X-Forwarded-For when a trusted edge/proxy normalizes it.
-  // If it's missing/unusable, return "unknown" so callers can avoid grouping
-  // unrelated visitors into one shared rate-limit bucket.
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first && isProbablyIp(first)) return first;
-  }
-
+  // Do not trust client-controlled X-Forwarded-For when CF-Connecting-IP is absent.
+  // Returning "unknown" avoids collapsing unrelated visitors into one rate-limit bucket.
   return "unknown";
 }

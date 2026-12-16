@@ -185,9 +185,9 @@ export async function handleLeadPost(
   }
 
   const clientIp = extractClientIp(req.headers);
-  // If we cannot determine a trustworthy client IP, skip the per-IP in-memory/shared
-  // limiter key to avoid collapsing all unknown-IP visitors into one bucket.
-  // Turnstile still protects the endpoint; edge/shared limits should be enforced at ingress.
+  // If we cannot determine a trustworthy client IP (no CF-Connecting-IP), skip the
+  // per-IP key to avoid collapsing unrelated visitors into one bucket. Turnstile and
+  // edge ingress limits must protect direct/untrusted paths.
   if (clientIp !== "unknown") {
     const rate = await limiter.check(clientIp);
     if (!rate.allowed) {

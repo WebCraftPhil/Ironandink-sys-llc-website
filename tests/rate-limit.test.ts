@@ -20,7 +20,7 @@ describe("Rate limiters", () => {
     expect(limiter.checkSync("1.2.3.4", 1200).allowed).toBe(true);
   });
 
-  it("extracts cf-connecting-ip before x-forwarded-for", () => {
+  it("uses cf-connecting-ip and ignores client-controlled x-forwarded-for when CF IP is absent", () => {
     const h1 = new Headers({
       "cf-connecting-ip": "198.51.100.10",
       "x-forwarded-for": "203.0.113.1, 10.0.0.1",
@@ -30,7 +30,7 @@ describe("Rate limiters", () => {
     const h2 = new Headers({
       "x-forwarded-for": "203.0.113.1, 10.0.0.1",
     });
-    expect(extractClientIp(h2)).toBe("203.0.113.1");
+    expect(extractClientIp(h2)).toBe("unknown");
   });
 
   it("supports CloudflareRateLimiter binding", async () => {

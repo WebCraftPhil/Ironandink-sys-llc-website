@@ -15,7 +15,7 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       // Server-only bindings/secrets (values provided by .dev.vars locally
-      // or `npx cf workers secrets put` per Worker environment).
+      // or `npx cf workers secrets update` per Worker environment).
       SUPABASE_URL: bindings.secret(),
       SUPABASE_SERVICE_ROLE_KEY: bindings.secret(),
       N8N_WEBHOOK_URL: bindings.secret(),
