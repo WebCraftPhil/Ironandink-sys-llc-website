@@ -239,36 +239,52 @@ export async function claimDueLeads(
   }
 }
 
+async function sleepMs(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function updateLeadStatus(
   config: SupabaseConfig,
   submissionId: string,
   patch: LeadStatusPatch,
+  options?: { attempts?: number },
 ): Promise<{ ok: boolean; error?: string }> {
   const fetchImpl = config.fetchImpl ?? fetch;
   const baseUrl = config.url.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/rest/v1/leads?submission_id=eq.${encodeURIComponent(submissionId)}`;
+  const attempts = Math.max(1, options?.attempts ?? 2);
+  let lastError = "Unknown status update error";
 
-  try {
-    const response = await fetchImpl(endpoint, {
-      method: "PATCH",
-      headers: buildHeaders(config.serviceRoleKey, { Prefer: "return=minimal" }),
-      body: JSON.stringify(patch),
-      signal: AbortSignal.timeout(10_000),
-    });
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetchImpl(endpoint, {
+        method: "PATCH",
+        headers: buildHeaders(config.serviceRoleKey, { Prefer: "return=minimal" }),
+        body: JSON.stringify(patch),
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
 
-    if (!response.ok) {
+      if (response.ok) {
+        return { ok: true };
+      }
+
       const text = await response.text().catch(() => "");
-      return {
-        ok: false,
-        error: `Supabase status update failed (${response.status}): ${text.slice(0, 300)}`,
-      };
+      lastError = `Supabase status update failed (${response.status}): ${text.slice(0, 300)}`;
+      // Retry transient server errors; 4xx (except 409/429) are unlikely to self-heal.
+      const retryable = response.status >= 500 || response.status === 409 || response.status === 429;
+      if (!retryable || attempt === attempts) {
+        return { ok: false, error: lastError };
+      }
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "Supabase network error during status update";
+      if (attempt === attempts) {
+        return { ok: false, error: lastError };
+      }
     }
 
-    return { ok: true };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : "Supabase network error during status update",
-    };
+    await sleepMs(150 * attempt);
   }
+
+  return { ok: false, error: lastError };
 }

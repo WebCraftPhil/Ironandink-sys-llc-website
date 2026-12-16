@@ -95,14 +95,52 @@ export async function forwardLeadToN8n({
     }
   }
 
+  let priorDeliveryAcknowledged = false;
+
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const timestamp = new Date().toISOString();
 
-    await reportAttempt({
-      attemptNumber: attempt,
-      timestamp,
-      status: "processing",
-    });
+    const pre = await (onAttempt
+      ? onAttempt({
+          attemptNumber: attempt,
+          timestamp,
+          status: "processing",
+        })
+      : Promise.resolve(undefined));
+    if (pre && pre.ok === false) {
+      statusUpdateFailed = true;
+      console.error(
+        JSON.stringify({
+          event: "n8n_attempt_status_update_failed",
+          submission_id: lead.submission_id,
+          attempt,
+          target_status: "processing",
+          error: pre.error,
+        }),
+      );
+      // If we already got an acknowledged delivery, never POST again.
+      // Return processing so the durable row can be reconciled by retry/recovery.
+      if (priorDeliveryAcknowledged) {
+        return {
+          ok: true,
+          deliveryState: "processing",
+          attempts: attempt,
+          httpStatus: lastHttpStatus,
+          statusUpdateFailed,
+          error: pre.error,
+        };
+      }
+      // Before any delivery: treat processing-status write as prerequisite.
+      // Leave lead eligible for a later delivery attempt instead of sending now.
+      return {
+        ok: false,
+        deliveryState: "failed",
+        attempts: attempt,
+        httpStatus: lastHttpStatus,
+        statusUpdateFailed,
+        error: pre.error ?? "Failed to persist processing status before delivery",
+      };
+    }
 
     try {
       const response = await fetchImpl(webhookUrl, {
@@ -136,22 +174,69 @@ export async function forwardLeadToN8n({
           utm_campaign: lead.utm_campaign,
           created_at: lead.created_at,
         }),
+        redirect: "manual",
         signal: AbortSignal.timeout(8_000),
       });
 
       lastHttpStatus = response.status;
-      const rawBody = await response.text().catch(() => "");
-
-      if (response.ok) {
-        const ack = parseN8nAck(rawBody);
-        const deliveryState = ack.explicitCompleted ? "completed" : "processing";
+      if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+        lastError = `n8n redirect blocked (${response.status || "opaque"})`;
+        const totalRetries = (lead.retry_count ?? 0) + attempt;
         await reportAttempt({
           attemptNumber: attempt,
           timestamp: new Date().toISOString(),
-          status: deliveryState,
-          httpStatus: response.status,
-          executionId: ack.executionId,
+          status: "failed",
+          httpStatus: lastHttpStatus || undefined,
+          nextRetryAt: computeNextRetryAt(totalRetries),
+          error: lastError,
         });
+        return {
+          ok: false,
+          deliveryState: "failed",
+          attempts: attempt,
+          httpStatus: lastHttpStatus || undefined,
+          statusUpdateFailed,
+          error: lastError,
+        };
+      }
+      const rawBody = await response.text().catch(() => "");
+
+      if (response.ok) {
+        priorDeliveryAcknowledged = true;
+        const ack = parseN8nAck(rawBody);
+        const deliveryState = ack.explicitCompleted ? "completed" : "processing";
+        const ackTimestamp = new Date().toISOString();
+        const post = onAttempt
+          ? await onAttempt({
+              attemptNumber: attempt,
+              timestamp: ackTimestamp,
+              status: deliveryState,
+              httpStatus: response.status,
+              executionId: ack.executionId,
+            })
+          : undefined;
+        if (post && post.ok === false) {
+          statusUpdateFailed = true;
+          console.error(
+            JSON.stringify({
+              event: "n8n_attempt_status_update_failed",
+              submission_id: lead.submission_id,
+              attempt,
+              target_status: deliveryState,
+              error: post.error,
+            }),
+          );
+          // Delivery was acknowledged; do not retry webhook. Leave for status reconciliation.
+          return {
+            ok: true,
+            deliveryState: "processing",
+            attempts: attempt,
+            httpStatus: response.status,
+            executionId: ack.executionId,
+            statusUpdateFailed,
+            error: post.error,
+          };
+        }
         return {
           ok: true,
           deliveryState,

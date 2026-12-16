@@ -137,3 +137,6 @@ revoke all on function public.check_rate_limit(text, integer, integer) from publ
 grant execute on function public.claim_lead_for_delivery(uuid, integer) to service_role;
 grant execute on function public.claim_due_leads(integer, integer) to service_role;
 grant execute on function public.check_rate_limit(text, integer, integer) to service_role;
+
+-- Ensure service_role has explicit table privileges (RLS remains enabled; anon/authenticated remain revoked).
+grant select, insert, update on table public.leads to service_role;

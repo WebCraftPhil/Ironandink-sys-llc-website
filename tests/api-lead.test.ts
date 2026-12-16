@@ -207,7 +207,7 @@ describe("POST /api/lead", () => {
     expect(res.status).toBe(503);
   });
 
-  it("handles duplicate submission_id idempotently without re-forwarding to n8n", async () => {
+  it("handles duplicate submission_id idempotently without re-forwarding to n8n when completed", async () => {
     let n8nCalls = 0;
 
     const mockFetch: typeof fetch = async (input, init) => {
@@ -281,9 +281,9 @@ describe("POST /api/lead", () => {
     const json = (await res.json()) as { status: string };
     expect(json.status).toBe("queued_retry");
     const lastPatch = patches.at(-1);
-    expect(lastPatch?.status).toBe("failed");
-    expect(lastPatch?.retry_count).toBe(3);
-    expect(typeof lastPatch?.next_retry_at).toBe("string");
+    // When status persistence fails after n8n attempts, delivery is still queued for
+    // reconciliation; the route must not falsely record a final failed state.
+    expect(lastPatch?.status).toBe("processing");
   });
 
   it("rejects Turnstile test secret in production while allowing example.com in local dev", async () => {

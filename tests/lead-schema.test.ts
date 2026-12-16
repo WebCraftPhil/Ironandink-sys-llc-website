@@ -55,8 +55,8 @@ describe("validateLeadPayload", () => {
     }
   });
 
-  it("enforces strict boolean validation for marketing_consent and sms_consent", () => {
-    for (const invalidVal of ["false", "true", 1, 0, null, undefined]) {
+  it("enforces strict boolean validation for supplied marketing_consent and sms_consent", () => {
+    for (const invalidVal of ["false", "true", 1, 0, null]) {
       const res = validateLeadPayload({
         ...VALID_PAYLOAD,
         marketing_consent: invalidVal,
@@ -68,6 +68,16 @@ describe("validateLeadPayload", () => {
         expect(res.fieldErrors?.marketing_consent).toBeTruthy();
         expect(res.fieldErrors?.sms_consent).toBeTruthy();
       }
+    }
+  });
+
+  it("defaults omitted consent flags to false and preserves explicit false", () => {
+    const { marketing_consent: _m, sms_consent: _s, ...rest } = VALID_PAYLOAD as any;
+    const omitted = validateLeadPayload({ ...rest, sms_consent: false });
+    expect(omitted.ok).toBe(true);
+    if (omitted.ok) {
+      expect(omitted.data.marketing_consent).toBe(false);
+      expect(omitted.data.sms_consent).toBe(false);
     }
   });
 });

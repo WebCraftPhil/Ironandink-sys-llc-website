@@ -72,3 +72,4 @@ create trigger trg_leads_updated_at
 alter table public.leads enable row level security;
 
 revoke all on table public.leads from anon, authenticated;
+grant select, insert, update on table public.leads to service_role;

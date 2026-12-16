@@ -12,6 +12,16 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
+      // Server-only bindings/secrets (values provided by Wrangler .dev.vars/local secrets
+      // or `wrangler secret put` in deployed environments). NEXT_PUBLIC_* are build-time only.
+      SUPABASE_URL: bindings.secret(),
+      SUPABASE_SERVICE_ROLE_KEY: bindings.secret(),
+      N8N_WEBHOOK_URL: bindings.secret(),
+      N8N_WEBHOOK_AUTH_HEADER: bindings.secret(),
+      N8N_WEBHOOK_SECRET: bindings.secret(),
+      TURNSTILE_SECRET: bindings.secret(),
+      TURNSTILE_HOSTNAMES: bindings.secret(),
+      CRON_SECRET: bindings.secret(),
     },
   }),
 });

@@ -176,14 +176,23 @@ export const leadRateLimiter = new SlidingWindowRateLimiter({
   windowMs: 10 * 60 * 1000,
 });
 
-export function extractClientIp(headers: Headers): string {
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
+function isProbablyIp(value: string): boolean {
+  // Basic sanity check (IPv4/IPv6-ish). Avoid using arbitrary header values as keys.
+  return /^[a-fA-F0-9:.]{3,64}$/.test(value);
+}
 
+export function extractClientIp(headers: Headers): string {
+  // Cloudflare sets CF-Connecting-IP; prefer it as the trusted client IP on CF ingress.
+  const cfIp = headers.get("cf-connecting-ip")?.trim();
+  if (cfIp && isProbablyIp(cfIp)) return cfIp;
+
+  // Only trust X-Forwarded-For when a trusted edge/proxy normalizes it.
+  // If it's missing/unusable, return "unknown" so callers can avoid grouping
+  // unrelated visitors into one shared rate-limit bucket.
   const forwarded = headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    if (first && isProbablyIp(first)) return first;
   }
 
   return "unknown";

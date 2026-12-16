@@ -95,15 +95,18 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
 
   const phone = cleanOptionalString(body.phone, 40);
 
-  if (typeof body.marketing_consent !== "boolean") {
+  const marketingConsentRaw = body.marketing_consent;
+  const smsConsentRaw = body.sms_consent;
+  if (marketingConsentRaw !== undefined && typeof marketingConsentRaw !== "boolean") {
     fieldErrors.marketing_consent = "marketing_consent must be a boolean.";
   }
-  if (typeof body.sms_consent !== "boolean") {
+  if (smsConsentRaw !== undefined && typeof smsConsentRaw !== "boolean") {
     fieldErrors.sms_consent = "sms_consent must be a boolean.";
   }
 
-  const marketingConsent = body.marketing_consent === true;
-  const smsConsent = body.sms_consent === true;
+  // Omitted consent flags default to false; explicit false is preserved.
+  const marketingConsent = marketingConsentRaw === true;
+  const smsConsent = smsConsentRaw === true;
   if (smsConsent && (!phone || phone.replace(/\D/g, "").length < 10)) {
     fieldErrors.phone = "A valid 10-digit phone number is required when SMS consent is checked.";
   }

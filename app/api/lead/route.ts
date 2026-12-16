@@ -11,6 +11,7 @@ import {
 } from "@/lib/rate-limit";
 import {
   claimLeadForDelivery,
+  findLeadBySubmissionId,
   insertLeadIdempotent,
   type SupabaseConfig,
   updateLeadStatus,
@@ -36,27 +37,93 @@ export interface LeadRouteDeps {
   sleepImpl?: (ms: number) => Promise<void>;
 }
 
-const ALLOWED_ACTIONS = new Set([
-  "lead_capture",
-  "home_lead",
-  "demo_lead",
-  "audit_lead",
-]);
+const ACTION_BY_SOURCE: Record<string, string> = {
+  home: "home_lead",
+  demo: "demo_lead",
+  "lead-leak-audit": "audit_lead",
+};
 
-function readEnv(override?: LeadRouteEnv): LeadRouteEnv {
+const MAX_BODY_BYTES = 16 * 1024;
+
+async function readJsonBodyWithLimit(req: Request, maxBytes: number): Promise<unknown> {
+  const contentLength = req.headers.get("content-length");
+  if (contentLength) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new Error("payload_too_large");
+    }
+  }
+
+  if (!req.body) {
+    const text = await req.text();
+    if (new TextEncoder().encode(text).length > maxBytes) throw new Error("payload_too_large");
+    return text ? JSON.parse(text) : {};
+  }
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch {}
+        throw new Error("payload_too_large");
+      }
+      chunks.push(value);
+    }
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const text = new TextDecoder().decode(merged);
+  return text ? JSON.parse(text) : {};
+}
+
+async function readWorkerEnv(): Promise<Record<string, string | undefined>> {
+  try {
+    const mod = await import("cloudflare:workers");
+    const env = (mod as unknown as { env?: Record<string, string | undefined> }).env;
+    return env ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function readEnv(
+  override?: LeadRouteEnv,
+  workerEnv?: Record<string, string | undefined>,
+): LeadRouteEnv {
   return {
-    SUPABASE_URL: override?.SUPABASE_URL ?? process.env.SUPABASE_URL,
+    SUPABASE_URL:
+      override?.SUPABASE_URL ?? workerEnv?.SUPABASE_URL ?? process.env.SUPABASE_URL,
     SUPABASE_SERVICE_ROLE_KEY:
-      override?.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY,
-    N8N_WEBHOOK_URL: override?.N8N_WEBHOOK_URL ?? process.env.N8N_WEBHOOK_URL,
+      override?.SUPABASE_SERVICE_ROLE_KEY ??
+      workerEnv?.SUPABASE_SERVICE_ROLE_KEY ??
+      process.env.SUPABASE_SERVICE_ROLE_KEY,
+    N8N_WEBHOOK_URL:
+      override?.N8N_WEBHOOK_URL ?? workerEnv?.N8N_WEBHOOK_URL ?? process.env.N8N_WEBHOOK_URL,
     N8N_WEBHOOK_AUTH_HEADER:
       override?.N8N_WEBHOOK_AUTH_HEADER ??
+      workerEnv?.N8N_WEBHOOK_AUTH_HEADER ??
       process.env.N8N_WEBHOOK_AUTH_HEADER ??
       "X-IronInk-Webhook-Secret",
-    N8N_WEBHOOK_SECRET: override?.N8N_WEBHOOK_SECRET ?? process.env.N8N_WEBHOOK_SECRET,
-    TURNSTILE_SECRET: override?.TURNSTILE_SECRET ?? process.env.TURNSTILE_SECRET,
-    TURNSTILE_HOSTNAMES: override?.TURNSTILE_HOSTNAMES ?? process.env.TURNSTILE_HOSTNAMES,
-    NODE_ENV: override?.NODE_ENV ?? process.env.NODE_ENV,
+    N8N_WEBHOOK_SECRET:
+      override?.N8N_WEBHOOK_SECRET ??
+      workerEnv?.N8N_WEBHOOK_SECRET ??
+      process.env.N8N_WEBHOOK_SECRET,
+    TURNSTILE_SECRET:
+      override?.TURNSTILE_SECRET ?? workerEnv?.TURNSTILE_SECRET ?? process.env.TURNSTILE_SECRET,
+    TURNSTILE_HOSTNAMES:
+      override?.TURNSTILE_HOSTNAMES ??
+      workerEnv?.TURNSTILE_HOSTNAMES ??
+      process.env.TURNSTILE_HOSTNAMES,
+    NODE_ENV: override?.NODE_ENV ?? workerEnv?.NODE_ENV ?? process.env.NODE_ENV,
   };
 }
 
@@ -84,14 +151,21 @@ export async function handleLeadPost(
   req: Request,
   deps: LeadRouteDeps = {},
 ): Promise<Response> {
-  const env = readEnv(deps.env);
+  const workerEnv = deps.env ? undefined : await readWorkerEnv();
+  const env = readEnv(deps.env, workerEnv);
   const fetchImpl = deps.fetchImpl ?? fetch;
   const limiter = resolveRateLimiter(env, deps, fetchImpl);
 
   let rawBody: unknown;
   try {
-    rawBody = await req.json();
-  } catch {
+    rawBody = await readJsonBodyWithLimit(req, MAX_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof Error && err.message === "payload_too_large") {
+      return Response.json(
+        { ok: false, error: "Request body is too large." },
+        { status: 413 },
+      );
+    }
     return Response.json(
       { ok: false, error: "Invalid JSON request body." },
       { status: 400 },
@@ -111,26 +185,37 @@ export async function handleLeadPost(
   }
 
   const clientIp = extractClientIp(req.headers);
-  const rate = await limiter.check(clientIp);
-  if (!rate.allowed) {
-    const retryAfterSec = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
-    return Response.json(
-      {
-        ok: false,
-        error: "Too many submissions from this IP. Please wait a few minutes and try again.",
-      },
-      {
-        status: 429,
-        headers: { "Retry-After": String(retryAfterSec) },
-      },
-    );
+  // If we cannot determine a trustworthy client IP, skip the per-IP in-memory/shared
+  // limiter key to avoid collapsing all unknown-IP visitors into one bucket.
+  // Turnstile still protects the endpoint; edge/shared limits should be enforced at ingress.
+  if (clientIp !== "unknown") {
+    const rate = await limiter.check(clientIp);
+    if (!rate.allowed) {
+      const retryAfterSec = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
+      return Response.json(
+        {
+          ok: false,
+          error: "Too many submissions from this IP. Please wait a few minutes and try again.",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(retryAfterSec) },
+        },
+      );
+    }
   }
 
   const leadInput = validation.data;
-  const expectedAction =
-    leadInput.turnstile_action && ALLOWED_ACTIONS.has(leadInput.turnstile_action)
-      ? leadInput.turnstile_action
-      : "lead_capture";
+  const expectedAction = ACTION_BY_SOURCE[leadInput.source_page] ?? "lead_capture";
+  if (
+    leadInput.turnstile_action &&
+    leadInput.turnstile_action !== expectedAction
+  ) {
+    return Response.json(
+      { ok: false, error: "Invalid verification action." },
+      { status: 400 },
+    );
+  }
 
   const expectedHostnames = parseAllowedHostnames(env.TURNSTILE_HOSTNAMES);
   const turnstile = await verifyTurnstileToken({
@@ -214,94 +299,114 @@ export async function handleLeadPost(
     );
   }
 
-  if (insertResult.duplicate) {
-    return Response.json(
-      {
-        ok: true,
-        duplicate: true,
-        submission_id: leadInput.submission_id,
-        status: insertResult.lead?.status ?? "processing",
-      },
-      { status: 200 },
-    );
-  }
+  async function deliverOrQueue(submissionId: string, isDuplicate: boolean): Promise<Response> {
+    if (!env.N8N_WEBHOOK_URL || !env.N8N_WEBHOOK_SECRET) {
+      const patchRes = await updateLeadStatus(supabaseConfig, submissionId, {
+        status: "failed",
+        last_attempt_at: new Date().toISOString(),
+        last_error: "N8N_WEBHOOK_URL or N8N_WEBHOOK_SECRET is not configured.",
+        next_retry_at: new Date(Date.now() + 60_000).toISOString(),
+      });
+      if (!patchRes.ok) {
+        console.error(
+          JSON.stringify({
+            event: "supabase_status_update_failed",
+            submission_id: submissionId,
+            error: patchRes.error,
+          }),
+        );
+      }
 
-  if (!env.N8N_WEBHOOK_URL || !env.N8N_WEBHOOK_SECRET) {
-    const patchRes = await updateLeadStatus(supabaseConfig, leadInput.submission_id, {
-      status: "failed",
-      last_attempt_at: new Date().toISOString(),
-      last_error: "N8N_WEBHOOK_URL or N8N_WEBHOOK_SECRET is not configured.",
-      next_retry_at: new Date(Date.now() + 60_000).toISOString(),
-    });
-    if (!patchRes.ok) {
-      console.error(
-        JSON.stringify({
-          event: "supabase_status_update_failed",
-          submission_id: leadInput.submission_id,
-          error: patchRes.error,
-        }),
+      return Response.json(
+        {
+          ok: true,
+          ...(isDuplicate ? { duplicate: true } : {}),
+          submission_id: submissionId,
+          status: "pending_delivery",
+        },
+        { status: isDuplicate ? 200 : 201 },
       );
     }
 
+    const claimResult = await claimLeadForDelivery(supabaseConfig, submissionId);
+    if (!claimResult.ok) {
+      console.error(
+        JSON.stringify({
+          event: "supabase_claim_failed",
+          submission_id: submissionId,
+          error: claimResult.error,
+        }),
+      );
+      return Response.json(
+        {
+          ok: true,
+          ...(isDuplicate ? { duplicate: true } : {}),
+          submission_id: submissionId,
+          status: "queued_retry",
+        },
+        { status: isDuplicate ? 200 : 201 },
+      );
+    }
+
+    if (!claimResult.claimed) {
+      // Another worker is processing it, or it is already completed.
+      const existing = await insertResultExists(submissionId);
+      return Response.json(
+        {
+          ok: true,
+          duplicate: true,
+          submission_id: submissionId,
+          status: existing?.status ?? "processing",
+        },
+        { status: 200 },
+      );
+    }
+
+    const forwardResult = await deliverClaimedLead({
+      supabaseConfig,
+      lead: claimResult.lead,
+      webhookUrl: env.N8N_WEBHOOK_URL,
+      authHeader: env.N8N_WEBHOOK_AUTH_HEADER ?? "X-IronInk-Webhook-Secret",
+      authSecret: env.N8N_WEBHOOK_SECRET,
+      fetchImpl,
+      sleepImpl: deps.sleepImpl,
+    });
+
     return Response.json(
       {
         ok: true,
-        submission_id: leadInput.submission_id,
-        status: "pending_delivery",
+        ...(isDuplicate ? { duplicate: true } : {}),
+        submission_id: submissionId,
+        status:
+          forwardResult.deliveryState === "failed" ? "queued_retry" : forwardResult.deliveryState,
       },
-      { status: 201 },
+      { status: isDuplicate ? 200 : 201 },
     );
   }
 
-  const claimResult = await claimLeadForDelivery(supabaseConfig, leadInput.submission_id);
-  if (!claimResult.ok) {
-    console.error(
-      JSON.stringify({
-        event: "supabase_claim_failed",
-        submission_id: leadInput.submission_id,
-        error: claimResult.error,
-      }),
-    );
-    return Response.json(
-      {
-        ok: true,
-        submission_id: leadInput.submission_id,
-        status: "queued_retry",
-      },
-      { status: 201 },
-    );
+  async function insertResultExists(submissionId: string): Promise<{ status?: string } | null> {
+    const found = await findLeadBySubmissionId(supabaseConfig, submissionId);
+    return found.ok ? found.lead : null;
   }
 
-  if (!claimResult.claimed) {
+  if (insertResult.duplicate) {
+    const existingStatus = insertResult.lead?.status;
+    // Resume delivery for saved-but-not-completed leads (recovery path).
+    if (existingStatus !== "completed") {
+      return deliverOrQueue(leadInput.submission_id, true);
+    }
     return Response.json(
       {
         ok: true,
         duplicate: true,
         submission_id: leadInput.submission_id,
-        status: "processing",
+        status: existingStatus ?? "completed",
       },
       { status: 200 },
     );
   }
 
-  const forwardResult = await deliverClaimedLead({
-    supabaseConfig,
-    lead: claimResult.lead,
-    webhookUrl: env.N8N_WEBHOOK_URL,
-    authHeader: env.N8N_WEBHOOK_AUTH_HEADER ?? "X-IronInk-Webhook-Secret",
-    authSecret: env.N8N_WEBHOOK_SECRET,
-    fetchImpl,
-    sleepImpl: deps.sleepImpl,
-  });
-
-  return Response.json(
-    {
-      ok: true,
-      submission_id: leadInput.submission_id,
-      status: forwardResult.deliveryState === "failed" ? "queued_retry" : forwardResult.deliveryState,
-    },
-    { status: 201 },
-  );
+  return deliverOrQueue(leadInput.submission_id, false);
 }
 
 export async function POST(req: Request): Promise<Response> {

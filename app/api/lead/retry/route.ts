@@ -17,21 +17,37 @@ function constantTimeEquals(a: string, b: string): boolean {
   return diff === 0;
 }
 
+async function readWorkerEnv(): Promise<Record<string, string | undefined>> {
+  try {
+    const mod = await import("cloudflare:workers");
+    const env = (mod as unknown as { env?: Record<string, string | undefined> }).env;
+    return env ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export async function handleLeadRetryPost(
   req: Request,
   deps: RetryRouteDeps = {},
 ): Promise<Response> {
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const supabaseUrl = deps.env?.SUPABASE_URL ?? process.env.SUPABASE_URL;
+  const workerEnv = deps.env ? undefined : await readWorkerEnv();
+  const supabaseUrl = deps.env?.SUPABASE_URL ?? workerEnv?.SUPABASE_URL ?? process.env.SUPABASE_URL;
   const supabaseKey =
-    deps.env?.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const webhookUrl = deps.env?.N8N_WEBHOOK_URL ?? process.env.N8N_WEBHOOK_URL;
+    deps.env?.SUPABASE_SERVICE_ROLE_KEY ??
+    workerEnv?.SUPABASE_SERVICE_ROLE_KEY ??
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const webhookUrl = deps.env?.N8N_WEBHOOK_URL ?? workerEnv?.N8N_WEBHOOK_URL ?? process.env.N8N_WEBHOOK_URL;
   const authHeader =
     deps.env?.N8N_WEBHOOK_AUTH_HEADER ??
+    workerEnv?.N8N_WEBHOOK_AUTH_HEADER ??
     process.env.N8N_WEBHOOK_AUTH_HEADER ??
     "X-IronInk-Webhook-Secret";
-  const webhookSecret = deps.env?.N8N_WEBHOOK_SECRET ?? process.env.N8N_WEBHOOK_SECRET;
-  const cronSecret = deps.env?.CRON_SECRET ?? process.env.CRON_SECRET ?? webhookSecret;
+  const webhookSecret =
+    deps.env?.N8N_WEBHOOK_SECRET ?? workerEnv?.N8N_WEBHOOK_SECRET ?? process.env.N8N_WEBHOOK_SECRET;
+  const cronSecret =
+    deps.env?.CRON_SECRET ?? workerEnv?.CRON_SECRET ?? process.env.CRON_SECRET ?? webhookSecret;
 
   if (!cronSecret) {
     return Response.json({ ok: false, error: "Retry endpoint is not configured." }, { status: 503 });
