@@ -56,7 +56,9 @@ function parseN8nAck(rawText: string): {
     const explicitCompleted =
       parsed.completed === true ||
       parsed.status === "completed" ||
-      parsed.workflowStatus === "completed";
+      parsed.workflowStatus === "completed" ||
+      (parsed.ok === true && parsed.duplicate === true) ||
+      (parsed.ok === true && parsed.email1Sent === true);
     return { explicitCompleted, executionId };
   } catch {
     return { explicitCompleted: false };
@@ -153,26 +155,38 @@ export async function forwardLeadToN8n({
         body: JSON.stringify({
           id: lead.id,
           submission_id: lead.submission_id,
+          submissionId: lead.submission_id,
           source_page: lead.source_page,
+          sourceUrl: lead.source_page,
           first_name: lead.first_name,
+          firstName: lead.first_name,
           last_name: lead.last_name,
+          lastName: lead.last_name,
+          fullName: [lead.first_name, lead.last_name].filter(Boolean).join(" "),
           email: lead.email,
           phone: lead.phone,
           company: lead.company,
+          businessName: lead.company,
           trade_or_industry: lead.trade_or_industry,
           monthly_missed_calls: lead.monthly_missed_calls,
-          message: lead.message,
+          message: lead.message || `Website lead inquiry (source: ${lead.source_page})`,
           audit_score: lead.audit_score,
           audit_breakdown: lead.audit_breakdown,
           marketing_consent: lead.marketing_consent,
+          emailMarketingConsent: lead.marketing_consent,
           sms_consent: lead.sms_consent,
+          smsConsent: lead.sms_consent,
           consent_timestamp: lead.consent_timestamp,
+          consentTimestamp: lead.consent_timestamp,
           consent_version: lead.consent_version,
+          consentVersion: lead.consent_version,
           consent_text: lead.consent_text,
+          consentWording: lead.consent_text,
           utm_source: lead.utm_source,
           utm_medium: lead.utm_medium,
           utm_campaign: lead.utm_campaign,
           created_at: lead.created_at,
+          submittedAt: lead.created_at,
         }),
         redirect: "manual",
         signal: AbortSignal.timeout(8_000),

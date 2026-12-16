@@ -148,6 +148,12 @@ describe("POST /api/lead", () => {
     expect(calls[firstN8nIdx].headers.get("Idempotency-Key")).toBe(
       "22222222-2222-4222-8222-222222222222",
     );
+    const n8nBody = JSON.parse(calls[firstN8nIdx].body ?? "{}") as Record<string, unknown>;
+    expect(n8nBody.submissionId).toBe("22222222-2222-4222-8222-222222222222");
+    expect(n8nBody.firstName).toBe("Alex");
+    expect(n8nBody.emailMarketingConsent).toBe(true);
+    expect(n8nBody.smsConsent).toBe(true);
+    expect(typeof n8nBody.message).toBe("string");
     expect(n8nCalls).toBe(2);
   });
 
