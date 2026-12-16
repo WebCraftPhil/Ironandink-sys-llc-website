@@ -54,4 +54,20 @@ describe("validateLeadPayload", () => {
       expect(res.fieldErrors?.audit_score).toBeTruthy();
     }
   });
+
+  it("enforces strict boolean validation for marketing_consent and sms_consent", () => {
+    for (const invalidVal of ["false", "true", 1, 0, null, undefined]) {
+      const res = validateLeadPayload({
+        ...VALID_PAYLOAD,
+        marketing_consent: invalidVal,
+        sms_consent: invalidVal,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe("validation_error");
+        expect(res.fieldErrors?.marketing_consent).toBeTruthy();
+        expect(res.fieldErrors?.sms_consent).toBeTruthy();
+      }
+    }
+  });
 });

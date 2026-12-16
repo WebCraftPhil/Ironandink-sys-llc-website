@@ -1,8 +1,16 @@
-import { BRAND, CONSENT_TEXT, CONSENT_VERSION } from "@/lib/constants";
+import { CONSENT_TEXT, CONSENT_VERSION } from "@/lib/constants";
+import { deliverClaimedLead } from "@/lib/lead-delivery";
 import { validateLeadPayload } from "@/lib/lead-schema";
-import { forwardLeadToN8n } from "@/lib/n8n";
-import { extractClientIp, leadRateLimiter, SlidingWindowRateLimiter } from "@/lib/rate-limit";
 import {
+  type CloudflareRateLimitBinding,
+  CloudflareRateLimiter,
+  extractClientIp,
+  leadRateLimiter,
+  type RateLimiter,
+  SupabaseRateLimiter,
+} from "@/lib/rate-limit";
+import {
+  claimLeadForDelivery,
   insertLeadIdempotent,
   type SupabaseConfig,
   updateLeadStatus,
@@ -17,11 +25,13 @@ export interface LeadRouteEnv {
   N8N_WEBHOOK_SECRET?: string;
   TURNSTILE_SECRET?: string;
   TURNSTILE_HOSTNAMES?: string;
+  NODE_ENV?: string;
 }
 
 export interface LeadRouteDeps {
   env?: LeadRouteEnv;
-  rateLimiter?: SlidingWindowRateLimiter;
+  rateLimiter?: RateLimiter;
+  rateLimitBinding?: CloudflareRateLimitBinding;
   fetchImpl?: typeof fetch;
   sleepImpl?: (ms: number) => Promise<void>;
 }
@@ -38,7 +48,7 @@ function readEnv(override?: LeadRouteEnv): LeadRouteEnv {
     SUPABASE_URL: override?.SUPABASE_URL ?? process.env.SUPABASE_URL,
     SUPABASE_SERVICE_ROLE_KEY:
       override?.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY,
-    N8N_WEBHOOK_URL: override?.N8N_WEBHOOK_URL ?? process.env.N8N_WEBHOOK_URL ?? BRAND.n8nWebhookUrl,
+    N8N_WEBHOOK_URL: override?.N8N_WEBHOOK_URL ?? process.env.N8N_WEBHOOK_URL,
     N8N_WEBHOOK_AUTH_HEADER:
       override?.N8N_WEBHOOK_AUTH_HEADER ??
       process.env.N8N_WEBHOOK_AUTH_HEADER ??
@@ -46,7 +56,28 @@ function readEnv(override?: LeadRouteEnv): LeadRouteEnv {
     N8N_WEBHOOK_SECRET: override?.N8N_WEBHOOK_SECRET ?? process.env.N8N_WEBHOOK_SECRET,
     TURNSTILE_SECRET: override?.TURNSTILE_SECRET ?? process.env.TURNSTILE_SECRET,
     TURNSTILE_HOSTNAMES: override?.TURNSTILE_HOSTNAMES ?? process.env.TURNSTILE_HOSTNAMES,
+    NODE_ENV: override?.NODE_ENV ?? process.env.NODE_ENV,
   };
+}
+
+function resolveRateLimiter(
+  env: LeadRouteEnv,
+  deps: LeadRouteDeps,
+  fetchImpl: typeof fetch,
+): RateLimiter {
+  if (deps.rateLimiter) return deps.rateLimiter;
+  if (deps.rateLimitBinding) return new CloudflareRateLimiter(deps.rateLimitBinding);
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    return new SupabaseRateLimiter({
+      url: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+      limit: 8,
+      windowSeconds: 600,
+      fetchImpl,
+      fallback: leadRateLimiter,
+    });
+  }
+  return leadRateLimiter;
 }
 
 export async function handleLeadPost(
@@ -54,8 +85,8 @@ export async function handleLeadPost(
   deps: LeadRouteDeps = {},
 ): Promise<Response> {
   const env = readEnv(deps.env);
-  const limiter = deps.rateLimiter ?? leadRateLimiter;
   const fetchImpl = deps.fetchImpl ?? fetch;
+  const limiter = resolveRateLimiter(env, deps, fetchImpl);
 
   let rawBody: unknown;
   try {
@@ -80,7 +111,7 @@ export async function handleLeadPost(
   }
 
   const clientIp = extractClientIp(req.headers);
-  const rate = limiter.check(clientIp);
+  const rate = await limiter.check(clientIp);
   if (!rate.allowed) {
     const retryAfterSec = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
     return Response.json(
@@ -108,6 +139,7 @@ export async function handleLeadPost(
     expectedHostnames,
     expectedAction,
     remoteIp: clientIp,
+    isProduction: env.NODE_ENV === "production",
     fetchImpl,
   });
 
@@ -166,6 +198,13 @@ export async function handleLeadPost(
   });
 
   if (!insertResult.ok) {
+    console.error(
+      JSON.stringify({
+        event: "supabase_insert_failed",
+        submission_id: leadInput.submission_id,
+        error: insertResult.error,
+      }),
+    );
     return Response.json(
       {
         ok: false,
@@ -181,19 +220,28 @@ export async function handleLeadPost(
         ok: true,
         duplicate: true,
         submission_id: leadInput.submission_id,
-        status: insertResult.lead?.status ?? "completed",
+        status: insertResult.lead?.status ?? "processing",
       },
       { status: 200 },
     );
   }
 
-  // Forward to n8n webhook with retries, persisting status transitions in Supabase.
   if (!env.N8N_WEBHOOK_URL || !env.N8N_WEBHOOK_SECRET) {
-    await updateLeadStatus(supabaseConfig, leadInput.submission_id, {
+    const patchRes = await updateLeadStatus(supabaseConfig, leadInput.submission_id, {
       status: "failed",
       last_attempt_at: new Date().toISOString(),
-      last_error: "N8N_WEBHOOK_SECRET is not configured.",
+      last_error: "N8N_WEBHOOK_URL or N8N_WEBHOOK_SECRET is not configured.",
+      next_retry_at: new Date(Date.now() + 60_000).toISOString(),
     });
+    if (!patchRes.ok) {
+      console.error(
+        JSON.stringify({
+          event: "supabase_status_update_failed",
+          submission_id: leadInput.submission_id,
+          error: patchRes.error,
+        }),
+      );
+    }
 
     return Response.json(
       {
@@ -205,46 +253,52 @@ export async function handleLeadPost(
     );
   }
 
-  const forwardResult = await forwardLeadToN8n({
+  const claimResult = await claimLeadForDelivery(supabaseConfig, leadInput.submission_id);
+  if (!claimResult.ok) {
+    console.error(
+      JSON.stringify({
+        event: "supabase_claim_failed",
+        submission_id: leadInput.submission_id,
+        error: claimResult.error,
+      }),
+    );
+    return Response.json(
+      {
+        ok: true,
+        submission_id: leadInput.submission_id,
+        status: "queued_retry",
+      },
+      { status: 201 },
+    );
+  }
+
+  if (!claimResult.claimed) {
+    return Response.json(
+      {
+        ok: true,
+        duplicate: true,
+        submission_id: leadInput.submission_id,
+        status: "processing",
+      },
+      { status: 200 },
+    );
+  }
+
+  const forwardResult = await deliverClaimedLead({
+    supabaseConfig,
+    lead: claimResult.lead,
     webhookUrl: env.N8N_WEBHOOK_URL,
     authHeader: env.N8N_WEBHOOK_AUTH_HEADER ?? "X-IronInk-Webhook-Secret",
     authSecret: env.N8N_WEBHOOK_SECRET,
-    lead: insertResult.lead,
     fetchImpl,
     sleepImpl: deps.sleepImpl,
-    onAttempt: async (attempt) => {
-      if (attempt.status === "processing") {
-        await updateLeadStatus(supabaseConfig, leadInput.submission_id, {
-          status: "processing",
-          retry_count: attempt.attemptNumber - 1,
-          last_attempt_at: attempt.timestamp,
-        });
-      } else if (attempt.status === "completed") {
-        await updateLeadStatus(supabaseConfig, leadInput.submission_id, {
-          status: "completed",
-          retry_count: attempt.attemptNumber - 1,
-          last_attempt_at: attempt.timestamp,
-          last_error: null,
-          n8n_response_status: attempt.httpStatus,
-          n8n_forwarded_at: attempt.timestamp,
-        });
-      } else {
-        await updateLeadStatus(supabaseConfig, leadInput.submission_id, {
-          status: "failed",
-          retry_count: attempt.attemptNumber,
-          last_attempt_at: attempt.timestamp,
-          last_error: attempt.error ?? "Unknown n8n forwarding error",
-          n8n_response_status: attempt.httpStatus,
-        });
-      }
-    },
   });
 
   return Response.json(
     {
       ok: true,
       submission_id: leadInput.submission_id,
-      status: forwardResult.ok ? "completed" : "queued_retry",
+      status: forwardResult.deliveryState === "failed" ? "queued_retry" : forwardResult.deliveryState,
     },
     { status: 201 },
   );

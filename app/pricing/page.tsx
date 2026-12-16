@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { PRICING_TIERS } from "@/lib/constants";
 
 export const metadata: Metadata = {
@@ -77,26 +77,6 @@ export default function PricingPage() {
                     </li>
                   ))}
                 </ul>
-
-                {tier.reviewNotes && tier.reviewNotes.length > 0 ? (
-                  <div
-                    className={`mt-5 rounded-xl border p-3.5 text-xs leading-relaxed ${
-                      tier.highlighted
-                        ? "border-amber-400/40 bg-amber-500/10 text-amber-100"
-                        : "border-amber-300 bg-amber-50 text-amber-900"
-                    }`}
-                  >
-                    <p className="flex items-center gap-1.5 font-semibold">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Flagged for Scope Review
-                    </p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                      {tier.reviewNotes.map((note) => (
-                        <li key={note}>{note}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
               </div>
 
               <div className="mt-8">

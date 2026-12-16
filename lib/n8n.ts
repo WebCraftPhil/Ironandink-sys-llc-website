@@ -14,18 +14,54 @@ export interface ForwardToN8nOptions {
     timestamp: string;
     status: "processing" | "completed" | "failed";
     httpStatus?: number;
+    executionId?: string;
+    nextRetryAt?: string;
     error?: string;
-  }) => Promise<void>;
+  }) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
 export interface ForwardResult {
   ok: boolean;
+  deliveryState: "completed" | "processing" | "failed";
   attempts: number;
   httpStatus?: number;
+  executionId?: string;
+  statusUpdateFailed?: boolean;
   error?: string;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function computeNextRetryAt(retryCount: number, nowMs = Date.now()): string {
+  const backoffSeconds = Math.min(3600, 30 * Math.pow(2, Math.max(0, retryCount - 1)));
+  return new Date(nowMs + backoffSeconds * 1000).toISOString();
+}
+
+function parseN8nAck(rawText: string): {
+  explicitCompleted: boolean;
+  executionId?: string;
+} {
+  if (!rawText) return { explicitCompleted: false };
+  try {
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") {
+      return { explicitCompleted: false };
+    }
+    const executionId =
+      typeof parsed.executionId === "string"
+        ? parsed.executionId
+        : typeof parsed.execution_id === "string"
+          ? parsed.execution_id
+          : undefined;
+    const explicitCompleted =
+      parsed.completed === true ||
+      parsed.status === "completed" ||
+      parsed.workflowStatus === "completed";
+    return { explicitCompleted, executionId };
+  } catch {
+    return { explicitCompleted: false };
+  }
+}
 
 export async function forwardLeadToN8n({
   webhookUrl,
@@ -40,23 +76,40 @@ export async function forwardLeadToN8n({
 }: ForwardToN8nOptions): Promise<ForwardResult> {
   let lastError: string | undefined;
   let lastHttpStatus: number | undefined;
+  let statusUpdateFailed = false;
+
+  async function reportAttempt(payload: Parameters<NonNullable<ForwardToN8nOptions["onAttempt"]>>[0]) {
+    if (!onAttempt) return;
+    const res = await onAttempt(payload);
+    if (res && res.ok === false) {
+      statusUpdateFailed = true;
+      console.error(
+        JSON.stringify({
+          event: "n8n_attempt_status_update_failed",
+          submission_id: lead.submission_id,
+          attempt: payload.attemptNumber,
+          target_status: payload.status,
+          error: res.error,
+        }),
+      );
+    }
+  }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const timestamp = new Date().toISOString();
 
-    if (onAttempt) {
-      await onAttempt({
-        attemptNumber: attempt,
-        timestamp,
-        status: "processing",
-      });
-    }
+    await reportAttempt({
+      attemptNumber: attempt,
+      timestamp,
+      status: "processing",
+    });
 
     try {
       const response = await fetchImpl(webhookUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": lead.submission_id,
           [authHeader]: authSecret,
         },
         body: JSON.stringify({
@@ -87,26 +140,49 @@ export async function forwardLeadToN8n({
       });
 
       lastHttpStatus = response.status;
+      const rawBody = await response.text().catch(() => "");
 
       if (response.ok) {
-        if (onAttempt) {
-          await onAttempt({
-            attemptNumber: attempt,
-            timestamp: new Date().toISOString(),
-            status: "completed",
-            httpStatus: response.status,
-          });
-        }
-        return { ok: true, attempts: attempt, httpStatus: response.status };
+        const ack = parseN8nAck(rawBody);
+        const deliveryState = ack.explicitCompleted ? "completed" : "processing";
+        await reportAttempt({
+          attemptNumber: attempt,
+          timestamp: new Date().toISOString(),
+          status: deliveryState,
+          httpStatus: response.status,
+          executionId: ack.executionId,
+        });
+        return {
+          ok: true,
+          deliveryState,
+          attempts: attempt,
+          httpStatus: response.status,
+          executionId: ack.executionId,
+          statusUpdateFailed,
+        };
       }
 
-      const bodySnippet = await response.text().catch(() => "");
-      lastError = `n8n returned HTTP ${response.status}${bodySnippet ? `: ${bodySnippet.slice(0, 200)}` : ""}`;
+      lastError = `n8n returned HTTP ${response.status}${rawBody ? `: ${rawBody.slice(0, 200)}` : ""}`;
 
-      // Do not retry 4xx client errors (except 408/429)
       const retryable = response.status >= 500 || response.status === 408 || response.status === 429;
       if (!retryable) {
-        break;
+        const totalRetries = (lead.retry_count ?? 0) + attempt;
+        await reportAttempt({
+          attemptNumber: attempt,
+          timestamp: new Date().toISOString(),
+          status: "failed",
+          httpStatus: lastHttpStatus,
+          nextRetryAt: computeNextRetryAt(totalRetries),
+          error: lastError,
+        });
+        return {
+          ok: false,
+          deliveryState: "failed",
+          attempts: attempt,
+          httpStatus: lastHttpStatus,
+          statusUpdateFailed,
+          error: lastError,
+        };
       }
     } catch (err) {
       lastError = err instanceof Error ? err.message : "Network error forwarding to n8n";
@@ -117,20 +193,22 @@ export async function forwardLeadToN8n({
     }
   }
 
-  if (onAttempt) {
-    await onAttempt({
-      attemptNumber: maxAttempts,
-      timestamp: new Date().toISOString(),
-      status: "failed",
-      httpStatus: lastHttpStatus,
-      error: lastError,
-    });
-  }
+  const totalRetries = (lead.retry_count ?? 0) + maxAttempts;
+  await reportAttempt({
+    attemptNumber: maxAttempts,
+    timestamp: new Date().toISOString(),
+    status: "failed",
+    httpStatus: lastHttpStatus,
+    nextRetryAt: computeNextRetryAt(totalRetries),
+    error: lastError,
+  });
 
   return {
     ok: false,
+    deliveryState: "failed",
     attempts: maxAttempts,
     httpStatus: lastHttpStatus,
+    statusUpdateFailed,
     error: lastError,
   };
 }

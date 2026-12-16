@@ -94,7 +94,16 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
   }
 
   const phone = cleanOptionalString(body.phone, 40);
-  const smsConsent = Boolean(body.sms_consent);
+
+  if (typeof body.marketing_consent !== "boolean") {
+    fieldErrors.marketing_consent = "marketing_consent must be a boolean.";
+  }
+  if (typeof body.sms_consent !== "boolean") {
+    fieldErrors.sms_consent = "sms_consent must be a boolean.";
+  }
+
+  const marketingConsent = body.marketing_consent === true;
+  const smsConsent = body.sms_consent === true;
   if (smsConsent && (!phone || phone.replace(/\D/g, "").length < 10)) {
     fieldErrors.phone = "A valid 10-digit phone number is required when SMS consent is checked.";
   }
@@ -160,7 +169,7 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
       trade_or_industry: cleanOptionalString(body.trade_or_industry, 100),
       monthly_missed_calls: cleanOptionalString(body.monthly_missed_calls, 60),
       message: cleanOptionalString(body.message, 2000),
-      marketing_consent: Boolean(body.marketing_consent),
+      marketing_consent: marketingConsent,
       sms_consent: smsConsent,
       turnstile_token: turnstileToken,
       turnstile_action: cleanOptionalString(body.turnstile_action, 32),

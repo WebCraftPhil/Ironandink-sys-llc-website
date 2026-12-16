@@ -10,8 +10,6 @@ export const BRAND = {
   emailHref: "mailto:hello@ironandinksystems.com",
   calUrl: "https://cal.com/philgreene/20min",
   ga4Id: "G-QLW5MJWZ59",
-  n8nWebhookUrl:
-    "https://n8n-with-ai-assistant-knbp.srv1369701.hstgr.cloud/webhook/iron-ink-lead-capture",
 } as const;
 
 export const CONSENT_VERSION = "v1.0-2026-12" as const;
@@ -27,7 +25,6 @@ export interface PricingTier {
   ctaLabel: string;
   highlighted?: boolean;
   features: string[];
-  reviewNotes?: string[];
 }
 
 export const PRICING_TIERS: PricingTier[] = [
@@ -41,7 +38,7 @@ export const PRICING_TIERS: PricingTier[] = [
     features: [
       "Instant missed-call SMS text-back (under 15 seconds)",
       "Business-hours & after-hours reply templates",
-      "1 dedicated local tracking number",
+      "1 dedicated local tracking number included",
       "Lead capture web form integration",
       "Email & SMS alert on every new reply",
     ],
@@ -55,15 +52,11 @@ export const PRICING_TIERS: PricingTier[] = [
     ctaLabel: "Start with Growth",
     highlighted: true,
     features: [
-      "Everything in Core Text-Back",
+      "Everything in Core Text-Back (1 dedicated local tracking number)",
       "2-way SMS conversation inbox & mobile alerts",
       "Cal.com booking link & appointment reminders",
       "HubSpot CRM contact & deal sync via n8n",
       "5-day unresponsive-lead follow-up sequence",
-    ],
-    reviewNotes: [
-      "Verify whether 1 or 2 tracking numbers are included in the $197 tier.",
-      "Confirm whether Google Business Profile messaging is in scope or an add-on.",
     ],
   },
   {
@@ -79,9 +72,6 @@ export const PRICING_TIERS: PricingTier[] = [
       "Post-job Google review request automation",
       "Custom n8n workflow webhooks & reporting",
       "Priority onboarding & quarterly tuning call",
-    ],
-    reviewNotes: [
-      "Confirm exact tracking-number cap (3 vs. 5) and A2P 10DLC pass-through carrier fee wording.",
     ],
   },
 ];

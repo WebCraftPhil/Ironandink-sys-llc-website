@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, RotateCcw } from "lucide-react";
 import { LeadCaptureForm } from "@/components/LeadCaptureForm";
+import { trackConversion } from "@/lib/analytics";
 import type { AuditBreakdownItem } from "@/lib/lead-schema";
 
 interface AuditOption {
@@ -158,6 +159,7 @@ const AUDIT_AREAS: AuditArea[] = [
 
 export function LeadLeakAuditClient() {
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const trackedCompletion = useRef(false);
 
   const answeredCount = Object.keys(answers).length;
   const allAnswered = answeredCount === AUDIT_AREAS.length;
@@ -196,6 +198,17 @@ export function LeadLeakAuditClient() {
       band: { label, summary },
     };
   }, [answers]);
+
+  useEffect(() => {
+    if (allAnswered && !trackedCompletion.current) {
+      trackedCompletion.current = true;
+      const scoreBand =
+        totalScore >= 75 ? "strong" : totalScore >= 45 ? "moderate" : "high_risk";
+      trackConversion("audit_completed", { score_band: scoreBand });
+    } else if (!allAnswered) {
+      trackedCompletion.current = false;
+    }
+  }, [allAnswered, totalScore]);
 
   return (
     <div className="space-y-10">

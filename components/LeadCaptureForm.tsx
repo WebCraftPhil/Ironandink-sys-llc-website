@@ -4,6 +4,7 @@ import Link from "next/link";
 import Script from "next/script";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
+import { trackConversion } from "@/lib/analytics";
 import { BRAND, CONSENT_TEXT } from "@/lib/constants";
 import type { AuditBreakdownItem, LeadSourcePage } from "@/lib/lead-schema";
 
@@ -84,11 +85,11 @@ export function LeadCaptureForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  const sitekey =
-    process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY || "1x00000000000000000000AA";
+  const sitekey = process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY?.trim() ?? "";
 
   const renderTurnstile = useCallback(() => {
     if (
+      !sitekey ||
       !turnstileContainer.current ||
       widgetIdRef.current !== null ||
       typeof window === "undefined" ||
@@ -177,6 +178,13 @@ export function LeadCaptureForm({
         );
         return;
       }
+
+      trackConversion("lead_form_submitted", {
+        source_page: sourcePage,
+        has_phone: Boolean(phone.trim()),
+        sms_consent: smsConsent,
+        marketing_consent: marketingConsent,
+      });
 
       setSubmitted(true);
       setSubmissionId(createSubmissionId());
@@ -479,7 +487,17 @@ export function LeadCaptureForm({
         </div>
 
         <div className="pt-1">
-          <div ref={turnstileContainer} />
+          {sitekey ? (
+            <div ref={turnstileContainer} />
+          ) : (
+            <p
+              role="alert"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
+            >
+              Human verification is not configured (<code>NEXT_PUBLIC_TURNSTILE_SITEKEY</code>{" "}
+              missing). Please call {BRAND.phoneDisplay}.
+            </p>
+          )}
         </div>
 
         {errorMessage ? (

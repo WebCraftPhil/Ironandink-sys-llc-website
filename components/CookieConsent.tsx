@@ -3,9 +3,12 @@
 import Script from "next/script";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  CONSENT_STORAGE_KEY,
+  grantGa4Tracking,
+  revokeGa4Tracking,
+} from "@/lib/analytics";
 import { BRAND } from "@/lib/constants";
-
-const CONSENT_STORAGE_KEY = "ironink_cookie_consent_v1";
 
 export interface ConsentState {
   essential: true;
@@ -18,6 +21,8 @@ export function CookieConsent() {
   const [loaded, setLoaded] = useState(false);
   const [bannerOpen, setBannerOpen] = useState(false);
 
+  const ga4Id = process.env.NEXT_PUBLIC_GA4_ID || BRAND.ga4Id;
+
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
@@ -25,6 +30,9 @@ export function CookieConsent() {
         const parsed = JSON.parse(raw) as ConsentState;
         setConsent(parsed);
         setBannerOpen(false);
+        if (!parsed.analytics) {
+          revokeGa4Tracking(ga4Id);
+        }
       } else {
         setBannerOpen(true);
       }
@@ -39,7 +47,7 @@ export function CookieConsent() {
     return () => {
       window.removeEventListener("ironink:open-cookie-settings", handleOpenSettings);
     };
-  }, []);
+  }, [ga4Id]);
 
   function saveConsent(analytics: boolean) {
     const next: ConsentState = {
@@ -52,11 +60,16 @@ export function CookieConsent() {
     } catch {
       // Ignore storage failures in private browsing
     }
+
+    if (analytics) {
+      grantGa4Tracking(ga4Id);
+    } else {
+      revokeGa4Tracking(ga4Id);
+    }
+
     setConsent(next);
     setBannerOpen(false);
   }
-
-  const ga4Id = process.env.NEXT_PUBLIC_GA4_ID || BRAND.ga4Id;
 
   return (
     <>
@@ -71,6 +84,7 @@ export function CookieConsent() {
               window.dataLayer = window.dataLayer || [];
               function gtag(){dataLayer.push(arguments);}
               gtag('js', new Date());
+              gtag('consent', 'default', { analytics_storage: 'granted' });
               gtag('config', '${ga4Id}', { anonymize_ip: true });
             `}
           </Script>
@@ -90,7 +104,7 @@ export function CookieConsent() {
               <p>
                 We use strictly necessary security checks (Cloudflare Turnstile) to protect our
                 forms from spam. Optional Google Analytics (GA4) only loads if you accept
-                analytics cookies. Read our{" "}
+                analytics cookies, and you can withdraw consent anytime. Read our{" "}
                 <Link
                   href="/cookies/"
                   className="underline decoration-[var(--blue)] underline-offset-4 hover:text-[var(--blue)]"

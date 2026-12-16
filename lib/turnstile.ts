@@ -1,9 +1,13 @@
+export const CLOUDFLARE_TEST_SECRET = "1x0000000000000000000000000000000AA";
+export const CLOUDFLARE_TEST_SITEKEY = "1x00000000000000000000AA";
+
 export interface TurnstileVerifyParams {
   token: string;
   secret: string;
   expectedHostnames: Set<string>;
   expectedAction?: string;
   remoteIp?: string;
+  isProduction?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -31,10 +35,16 @@ export async function verifyTurnstileToken({
   expectedHostnames,
   expectedAction,
   remoteIp,
+  isProduction = process.env.NODE_ENV === "production",
   fetchImpl = fetch,
 }: TurnstileVerifyParams): Promise<TurnstileVerifyResult> {
   if (!token || token.length > 2048 || !secret || expectedHostnames.size === 0) {
     return { ok: false, reason: "misconfigured_or_empty_token" };
+  }
+
+  // Never allow Cloudflare's public dummy test secret in production.
+  if (isProduction && secret === CLOUDFLARE_TEST_SECRET) {
+    return { ok: false, reason: "test_secret_disallowed_in_production" };
   }
 
   try {
@@ -70,9 +80,10 @@ export async function verifyTurnstileToken({
     }
 
     const hostname = (result.hostname ?? "").toLowerCase();
-    // Cloudflare's dummy test key returns hostname "example.com" in test mode;
-    // require exact match against configured TURNSTILE_HOSTNAMES.
-    if (!expectedHostnames.has(hostname)) {
+    const isLocalTestBypass =
+      !isProduction && secret === CLOUDFLARE_TEST_SECRET && hostname === "example.com";
+
+    if (!isLocalTestBypass && !expectedHostnames.has(hostname)) {
       return {
         ok: false,
         reason: `hostname_mismatch:${hostname || "empty"}`,

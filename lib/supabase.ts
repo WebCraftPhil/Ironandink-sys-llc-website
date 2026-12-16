@@ -33,6 +33,10 @@ export interface LeadRecordRow extends LeadRecordInsert {
   id: string;
   last_attempt_at: string | null;
   last_error: string | null;
+  next_retry_at: string | null;
+  processing_started_at: string | null;
+  max_retries: number;
+  n8n_execution_id: string | null;
   n8n_response_status: number | null;
   n8n_forwarded_at: string | null;
   created_at: string;
@@ -44,6 +48,9 @@ export interface LeadStatusPatch {
   retry_count?: number;
   last_attempt_at?: string;
   last_error?: string | null;
+  next_retry_at?: string | null;
+  processing_started_at?: string | null;
+  n8n_execution_id?: string | null;
   n8n_response_status?: number;
   n8n_forwarded_at?: string;
 }
@@ -57,6 +64,15 @@ export interface SupabaseConfig {
 export type InsertLeadResult =
   | { ok: true; duplicate: false; lead: LeadRecordRow }
   | { ok: true; duplicate: true; lead: LeadRecordRow | null }
+  | { ok: false; error: string };
+
+export type ClaimLeadResult =
+  | { ok: true; claimed: true; lead: LeadRecordRow }
+  | { ok: true; claimed: false }
+  | { ok: false; error: string };
+
+export type ClaimDueLeadsResult =
+  | { ok: true; leads: LeadRecordRow[] }
   | { ok: false; error: string };
 
 function buildHeaders(serviceRoleKey: string, extra?: Record<string, string>): HeadersInit {
@@ -75,50 +91,152 @@ export async function insertLeadIdempotent(
   const fetchImpl = config.fetchImpl ?? fetch;
   const endpoint = `${config.url.replace(/\/+$/, "")}/rest/v1/leads?on_conflict=submission_id`;
 
-  const response = await fetchImpl(endpoint, {
-    method: "POST",
-    headers: buildHeaders(config.serviceRoleKey, {
-      Prefer: "resolution=ignore-duplicates,return=representation",
-    }),
-    body: JSON.stringify(record),
-    signal: AbortSignal.timeout(10_000),
-  });
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: buildHeaders(config.serviceRoleKey, {
+        Prefer: "resolution=ignore-duplicates,return=representation",
+      }),
+      body: JSON.stringify(record),
+      signal: AbortSignal.timeout(10_000),
+    });
 
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return {
+        ok: false,
+        error: `Supabase insert failed (${response.status}): ${text.slice(0, 300)}`,
+      };
+    }
+
+    const rows = (await response.json()) as LeadRecordRow[];
+    if (Array.isArray(rows) && rows.length > 0) {
+      return { ok: true, duplicate: false, lead: rows[0] };
+    }
+
+    const existing = await findLeadBySubmissionId(config, record.submission_id);
+    if (!existing.ok) {
+      return { ok: false, error: existing.error };
+    }
+    return { ok: true, duplicate: true, lead: existing.lead };
+  } catch (error) {
     return {
       ok: false,
-      error: `Supabase insert failed (${response.status}): ${text.slice(0, 300)}`,
+      error: error instanceof Error ? error.message : "Supabase network error during insert",
     };
   }
-
-  const rows = (await response.json()) as LeadRecordRow[];
-  if (Array.isArray(rows) && rows.length > 0) {
-    return { ok: true, duplicate: false, lead: rows[0] };
-  }
-
-  // Empty array with resolution=ignore-duplicates means submission_id already existed.
-  const existing = await findLeadBySubmissionId(config, record.submission_id);
-  return { ok: true, duplicate: true, lead: existing };
 }
 
 export async function findLeadBySubmissionId(
   config: SupabaseConfig,
   submissionId: string,
-): Promise<LeadRecordRow | null> {
+): Promise<{ ok: true; lead: LeadRecordRow | null } | { ok: false; error: string }> {
   const fetchImpl = config.fetchImpl ?? fetch;
   const baseUrl = config.url.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/rest/v1/leads?submission_id=eq.${encodeURIComponent(submissionId)}&limit=1`;
 
-  const response = await fetchImpl(endpoint, {
-    method: "GET",
-    headers: buildHeaders(config.serviceRoleKey),
-    signal: AbortSignal.timeout(10_000),
-  });
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: "GET",
+      headers: buildHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(10_000),
+    });
 
-  if (!response.ok) return null;
-  const rows = (await response.json()) as LeadRecordRow[];
-  return rows[0] ?? null;
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return {
+        ok: false,
+        error: `Supabase lookup failed (${response.status}): ${text.slice(0, 300)}`,
+      };
+    }
+
+    const rows = (await response.json()) as LeadRecordRow[];
+    return { ok: true, lead: rows[0] ?? null };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Supabase network error during lookup",
+    };
+  }
+}
+
+export async function claimLeadForDelivery(
+  config: SupabaseConfig,
+  submissionId: string,
+  staleAfterSeconds = 120,
+): Promise<ClaimLeadResult> {
+  const fetchImpl = config.fetchImpl ?? fetch;
+  const baseUrl = config.url.replace(/\/+$/, "");
+  const endpoint = `${baseUrl}/rest/v1/rpc/claim_lead_for_delivery`;
+
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: buildHeaders(config.serviceRoleKey),
+      body: JSON.stringify({
+        p_submission_id: submissionId,
+        p_stale_after_seconds: staleAfterSeconds,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return {
+        ok: false,
+        error: `Supabase claim failed (${response.status}): ${text.slice(0, 300)}`,
+      };
+    }
+
+    const rows = (await response.json()) as LeadRecordRow[];
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { ok: true, claimed: false };
+    }
+    return { ok: true, claimed: true, lead: rows[0] };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Supabase network error during claim",
+    };
+  }
+}
+
+export async function claimDueLeads(
+  config: SupabaseConfig,
+  limit = 10,
+  staleAfterSeconds = 120,
+): Promise<ClaimDueLeadsResult> {
+  const fetchImpl = config.fetchImpl ?? fetch;
+  const baseUrl = config.url.replace(/\/+$/, "");
+  const endpoint = `${baseUrl}/rest/v1/rpc/claim_due_leads`;
+
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: buildHeaders(config.serviceRoleKey),
+      body: JSON.stringify({
+        p_limit: limit,
+        p_stale_after_seconds: staleAfterSeconds,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return {
+        ok: false,
+        error: `Supabase claim_due_leads failed (${response.status}): ${text.slice(0, 300)}`,
+      };
+    }
+
+    const rows = (await response.json()) as LeadRecordRow[];
+    return { ok: true, leads: Array.isArray(rows) ? rows : [] };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Supabase network error during batch claim",
+    };
+  }
 }
 
 export async function updateLeadStatus(
@@ -130,20 +248,27 @@ export async function updateLeadStatus(
   const baseUrl = config.url.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/rest/v1/leads?submission_id=eq.${encodeURIComponent(submissionId)}`;
 
-  const response = await fetchImpl(endpoint, {
-    method: "PATCH",
-    headers: buildHeaders(config.serviceRoleKey, { Prefer: "return=minimal" }),
-    body: JSON.stringify(patch),
-    signal: AbortSignal.timeout(10_000),
-  });
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: "PATCH",
+      headers: buildHeaders(config.serviceRoleKey, { Prefer: "return=minimal" }),
+      body: JSON.stringify(patch),
+      signal: AbortSignal.timeout(10_000),
+    });
 
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return {
+        ok: false,
+        error: `Supabase status update failed (${response.status}): ${text.slice(0, 300)}`,
+      };
+    }
+
+    return { ok: true };
+  } catch (error) {
     return {
       ok: false,
-      error: `Supabase status update failed (${response.status}): ${text.slice(0, 300)}`,
+      error: error instanceof Error ? error.message : "Supabase network error during status update",
     };
   }
-
-  return { ok: true };
 }

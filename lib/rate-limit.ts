@@ -9,17 +9,29 @@ export interface RateLimitResult {
   resetAt: number;
 }
 
-export class SlidingWindowRateLimiter {
+export interface RateLimiter {
+  check(key: string): Promise<RateLimitResult>;
+}
+
+export interface CloudflareRateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+export class SlidingWindowRateLimiter implements RateLimiter {
   private readonly hits = new Map<string, number[]>();
   private readonly limit: number;
   private readonly windowMs: number;
 
-  constructor(config: RateLimitConfig = { limit: 10, windowMs: 10 * 60 * 1000 }) {
+  constructor(config: RateLimitConfig = { limit: 8, windowMs: 10 * 60 * 1000 }) {
     this.limit = config.limit;
     this.windowMs = config.windowMs;
   }
 
-  check(key: string, now = Date.now()): RateLimitResult {
+  async check(key: string, now = Date.now()): Promise<RateLimitResult> {
+    return this.checkSync(key, now);
+  }
+
+  checkSync(key: string, now = Date.now()): RateLimitResult {
     const windowStart = now - this.windowMs;
     const existing = this.hits.get(key) ?? [];
     const recent = existing.filter((ts) => ts > windowStart);
@@ -37,7 +49,6 @@ export class SlidingWindowRateLimiter {
     recent.push(now);
     this.hits.set(key, recent);
 
-    // Opportunistic cleanup to keep isolate memory bounded
     if (this.hits.size > 2000) {
       for (const [entryKey, timestamps] of this.hits.entries()) {
         if (timestamps.every((ts) => ts <= windowStart)) {
@@ -55,6 +66,108 @@ export class SlidingWindowRateLimiter {
 
   reset(): void {
     this.hits.clear();
+  }
+}
+
+export class CloudflareRateLimiter implements RateLimiter {
+  private readonly binding: CloudflareRateLimitBinding;
+  private readonly windowMs: number;
+
+  constructor(binding: CloudflareRateLimitBinding, windowMs = 60_000) {
+    this.binding = binding;
+    this.windowMs = windowMs;
+  }
+
+  async check(key: string): Promise<RateLimitResult> {
+    const { success } = await this.binding.limit({ key });
+    return {
+      allowed: success,
+      remaining: success ? 1 : 0,
+      resetAt: Date.now() + this.windowMs,
+    };
+  }
+}
+
+export class SupabaseRateLimiter implements RateLimiter {
+  private readonly url: string;
+  private readonly serviceRoleKey: string;
+  private readonly limit: number;
+  private readonly windowSeconds: number;
+  private readonly fetchImpl: typeof fetch;
+  private readonly fallback: SlidingWindowRateLimiter;
+
+  constructor(options: {
+    url: string;
+    serviceRoleKey: string;
+    limit?: number;
+    windowSeconds?: number;
+    fetchImpl?: typeof fetch;
+    fallback?: SlidingWindowRateLimiter;
+  }) {
+    this.url = options.url.replace(/\/+$/, "");
+    this.serviceRoleKey = options.serviceRoleKey;
+    this.limit = options.limit ?? 8;
+    this.windowSeconds = options.windowSeconds ?? 600;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fallback =
+      options.fallback ??
+      new SlidingWindowRateLimiter({
+        limit: this.limit,
+        windowMs: this.windowSeconds * 1000,
+      });
+  }
+
+  async check(key: string): Promise<RateLimitResult> {
+    try {
+      const response = await this.fetchImpl(`${this.url}/rest/v1/rpc/check_rate_limit`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: this.serviceRoleKey,
+          Authorization: `Bearer ${this.serviceRoleKey}`,
+        },
+        body: JSON.stringify({
+          p_key: key,
+          p_limit: this.limit,
+          p_window_seconds: this.windowSeconds,
+        }),
+        signal: AbortSignal.timeout(5_000),
+      });
+
+      if (!response.ok) {
+        console.error(
+          JSON.stringify({
+            event: "supabase_rate_limit_http_error",
+            status: response.status,
+          }),
+        );
+        return this.fallback.check(key);
+      }
+
+      const rows = (await response.json()) as Array<{
+        allowed: boolean;
+        remaining: number;
+        reset_at: string;
+      }>;
+      const row = rows[0];
+      if (!row) {
+        return this.fallback.check(key);
+      }
+
+      return {
+        allowed: Boolean(row.allowed),
+        remaining: Number(row.remaining ?? 0),
+        resetAt: new Date(row.reset_at).getTime() || Date.now() + this.windowSeconds * 1000,
+      };
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "supabase_rate_limit_exception",
+          message: error instanceof Error ? error.message : "unknown",
+        }),
+      );
+      return this.fallback.check(key);
+    }
   }
 }
 
