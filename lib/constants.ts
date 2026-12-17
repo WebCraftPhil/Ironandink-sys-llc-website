@@ -11,10 +11,13 @@ export const BRAND = {
   ga4Id: "G-QLW5MJWZ59",
 } as const;
 
-export const CONSENT_VERSION = "v1.0-2026-12" as const;
+export const CONSENT_VERSION = "v1.1-2026-12" as const;
+
+export const SMS_CONSENT_TEXT =
+  "I agree to receive customer-care texts from Iron & Ink Systems LLC about my inquiry, including a follow-up if I call and you miss me. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional.";
 
 export const CONSENT_TEXT =
-  "By submitting this form, you agree to the Iron & Ink Systems LLC Privacy Policy and Terms of Service. If you provide your phone number and check SMS consent, you agree to receive conversational and follow-up text messages from Iron & Ink Systems LLC at the number provided. Message & data rates may apply. Reply STOP to opt out at any time.";
+  "By submitting this form, you agree to the Iron & Ink Systems LLC Privacy Policy and Terms of Service. If you check the SMS consent box and provide your phone number, you agree to receive customer-care texts from Iron & Ink Systems LLC about your inquiry, including a follow-up if you call and we miss you. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional.";
 
 export interface PricingTier {
   id: "core" | "growth" | "scale";

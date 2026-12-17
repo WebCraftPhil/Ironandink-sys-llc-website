@@ -68,9 +68,10 @@ export default function PrivacyPage() {
           <h2 className="font-display text-2xl font-bold uppercase">2. SMS &amp; Marketing Consent</h2>
           <p>
             SMS and marketing email checkboxes are optional. We never sell, rent, or share your
-            phone number or SMS opt-in consent with third parties for their own marketing. You
-            may opt out of SMS at any time by replying <strong>STOP</strong>, or request email
-            removal by contacting{" "}
+            phone number or SMS opt-in consent with third parties for their own marketing. Message
+            frequency varies, and message and data rates may apply. You may opt out of SMS at any
+            time by replying <strong>STOP</strong>, or reply <strong>HELP</strong> for help, or
+            request email removal by contacting{" "}
             <a href={BRAND.emailHref} className="text-[var(--blue2)] underline">
               {BRAND.email}
             </a>

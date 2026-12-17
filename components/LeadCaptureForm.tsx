@@ -5,7 +5,7 @@ import Script from "next/script";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { trackConversion } from "@/lib/analytics";
-import { BRAND, CONSENT_TEXT } from "@/lib/constants";
+import { BRAND, CONSENT_TEXT, SMS_CONSENT_TEXT } from "@/lib/constants";
 import type { AuditBreakdownItem, LeadSourcePage } from "@/lib/lead-schema";
 
 type TurnstileWidgetId = string;
@@ -450,15 +450,12 @@ export function LeadCaptureForm({
           <label className="flex cursor-pointer items-start gap-2.5">
             <input
               type="checkbox"
+              name="sms_consent"
               checked={smsConsent}
               onChange={(e) => setSmsConsent(e.target.checked)}
               className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--line)] accent-[var(--blue)]"
             />
-            <span>
-              I agree to receive conversational and follow-up SMS text messages from{" "}
-              {BRAND.name} at the phone number provided (optional; required only for SMS
-              follow-up). Reply STOP to opt out.
-            </span>
+            <span>{SMS_CONSENT_TEXT}</span>
           </label>
 
           <label className="flex cursor-pointer items-start gap-2.5">
