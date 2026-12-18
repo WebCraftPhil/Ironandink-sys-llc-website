@@ -189,20 +189,23 @@ export async function handleLeadPost(
   // per-IP key to avoid collapsing unrelated visitors into one bucket. Turnstile and
   // edge ingress limits must protect direct/untrusted paths.
   if (clientIp !== "unknown") {
-    // Cheap in-process ingress quota before any DB-backed rate-limit transaction.
-    const ingress = await leadRateLimiter.check(clientIp);
-    if (!ingress.allowed) {
-      const retryAfterSec = Math.max(1, Math.ceil((ingress.resetAt - Date.now()) / 1000));
-      return Response.json(
-        {
-          ok: false,
-          error: "Too many submissions from this IP. Please wait a few minutes and try again.",
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(retryAfterSec) },
-        },
-      );
+    // App-layer ingress quota before any DB-backed rate-limit transaction.
+    // This bounds unauthenticated traffic even when the shared limiter uses Supabase.
+    if (limiter instanceof SupabaseRateLimiter) {
+      const ingress = leadRateLimiter.checkSync(clientIp);
+      if (!ingress.allowed) {
+        const retryAfterSec = Math.max(1, Math.ceil((ingress.resetAt - Date.now()) / 1000));
+        return Response.json(
+          {
+            ok: false,
+            error: "Too many submissions from this IP. Please wait a few minutes and try again.",
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(retryAfterSec) },
+          },
+        );
+      }
     }
 
     const rate = await limiter.check(clientIp);

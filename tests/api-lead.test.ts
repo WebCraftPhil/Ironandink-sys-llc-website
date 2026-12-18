@@ -253,8 +253,8 @@ describe("POST /api/lead", () => {
     expect(n8nCalls).toBe(0);
   });
 
-  it("schedules next_retry_at when n8n exhausts retries and handles failed PATCH explicitly", async () => {
-    const patches: Array<Record<string, unknown>> = [];
+  it("does not call n8n when the pre-delivery processing PATCH fails", async () => {
+    let n8nCalls = 0;
 
     const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -267,13 +267,14 @@ describe("POST /api/lead", () => {
         return Response.json([{ id: "row-2", ...JSON.parse(String(init?.body ?? "{}")) }]);
       }
       if (url.includes("claim_lead_for_delivery")) {
-        return Response.json([{ id: "row-2", submission_id: "22222222-2222-4222-8222-222222222222", retry_count: 0 }]);
+        return Response.json([{ id: "row-2", submission_id: "22222222-2222-4222-8222-222222222222", retry_count: 0, processing_started_at: "2026-12-16T21:00:00.000Z" }]);
       }
       if (url.includes("/rest/v1/leads") && method === "PATCH") {
-        patches.push(JSON.parse(String(init?.body ?? "{}")));
+        // Simulate PATCH-before-delivery failure (processing status cannot be persisted).
         return new Response("db busy", { status: 503 });
       }
       if (url.includes("n8n.example.com")) {
+        n8nCalls += 1;
         return new Response("gateway down", { status: 502 });
       }
       throw new Error(`Unexpected fetch: ${url}`);
@@ -287,12 +288,66 @@ describe("POST /api/lead", () => {
     });
 
     expect(res.status).toBe(201);
-    const json = (await res.json()) as { status: string };
-    expect(json.status).toBe("queued_retry");
-    const lastPatch = patches.at(-1);
-    // When status persistence fails after n8n attempts, delivery is still queued for
-    // reconciliation; the route must not falsely record a final failed state.
-    expect(lastPatch?.status).toBe("processing");
+    const json = (await res.json()) as { ok: boolean; status: string; submission_id: string };
+    expect(json).toEqual({
+      ok: true,
+      submission_id: "22222222-2222-4222-8222-222222222222",
+      status: "queued_retry",
+    });
+    expect(n8nCalls).toBe(0);
+  });
+
+  it("schedules next_retry_at when n8n exhausts retries and the failed-status PATCH fails", async () => {
+    const patches: Array<Record<string, unknown>> = [];
+    let n8nCalls = 0;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+
+      if (url.includes("turnstile")) {
+        return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
+      }
+      if (url.includes("/rest/v1/leads") && method === "POST") {
+        return Response.json([{ id: "row-2", ...JSON.parse(String(init?.body ?? "{}")) }]);
+      }
+      if (url.includes("claim_lead_for_delivery")) {
+        return Response.json([{ id: "row-2", submission_id: "22222222-2222-4222-8222-222222222222", retry_count: 0, processing_started_at: "2026-12-16T21:00:00.000Z" }]);
+      }
+      if (url.includes("/rest/v1/leads") && method === "PATCH") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        patches.push(body);
+        // Allow processing-attempt patches; fail the final failed-status persistence.
+        if (body.status === "failed") {
+          return new Response("db busy", { status: 503 });
+        }
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("n8n.example.com")) {
+        n8nCalls += 1;
+        return new Response("gateway down", { status: 502 });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+
+    const res = await handleLeadPost(makeRequest(makePayload()), {
+      env: TEST_ENV,
+      rateLimiter: new SlidingWindowRateLimiter({ limit: 5, windowMs: 60_000 }),
+      fetchImpl: mockFetch,
+      sleepImpl: async () => {},
+    });
+
+    expect(res.status).toBe(201);
+    const json = (await res.json()) as { ok: boolean; status: string; submission_id: string };
+    expect(json).toEqual({
+      ok: true,
+      submission_id: "22222222-2222-4222-8222-222222222222",
+      status: "queued_retry",
+    });
+    expect(n8nCalls).toBe(3);
+    const failedPatch = patches.find((p) => p.status === "failed");
+    expect(failedPatch).toBeDefined();
+    expect(typeof failedPatch?.next_retry_at).toBe("string");
   });
 
   it("rejects Turnstile test secret in production while allowing dummy response without action in local dev", async () => {
@@ -409,13 +464,14 @@ describe("POST /api/lead/retry", () => {
     );
     expect(unauth.status).toBe(401);
 
+    let claimCalls = 0;
     const patches: Array<Record<string, unknown>> = [];
     const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       const method = init?.method ?? "GET";
 
       if (url.includes("claim_due_leads")) {
-        return Response.json([
+        const rows = [
           {
             id: "row-due-1",
             submission_id: "33333333-3333-4333-8333-333333333333",
@@ -446,7 +502,9 @@ describe("POST /api/lead/retry", () => {
             consent_text: CONSENT_TEXT,
             created_at: "2026-12-16T21:00:00.000Z",
           },
-        ]);
+        ];
+        const next = rows[claimCalls++];
+        return Response.json(next ? [next] : []);
       }
       if (url.includes("/rest/v1/leads") && method === "PATCH") {
         patches.push(JSON.parse(String(init?.body ?? "{}")));

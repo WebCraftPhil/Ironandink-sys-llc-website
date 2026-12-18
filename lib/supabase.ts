@@ -250,11 +250,17 @@ export async function updateLeadStatus(
   config: SupabaseConfig,
   submissionId: string,
   patch: LeadStatusPatch,
-  options?: { attempts?: number },
+  options?: { attempts?: number; processingStartedAt?: string | null },
 ): Promise<{ ok: boolean; error?: string }> {
   const fetchImpl = config.fetchImpl ?? fetch;
   const baseUrl = config.url.replace(/\/+$/, "");
-  const endpoint = `${baseUrl}/rest/v1/leads?submission_id=eq.${encodeURIComponent(submissionId)}`;
+  const guard =
+    options?.processingStartedAt === undefined
+      ? ""
+      : options.processingStartedAt === null
+        ? "&processing_started_at=is.null"
+        : `&processing_started_at=eq.${encodeURIComponent(options.processingStartedAt)}`;
+  const endpoint = `${baseUrl}/rest/v1/leads?submission_id=eq.${encodeURIComponent(submissionId)}${guard}`;
   const attempts = Math.max(1, options?.attempts ?? 2);
   let lastError = "Unknown status update error";
 
