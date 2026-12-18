@@ -76,10 +76,13 @@ export type ClaimDueLeadsResult =
   | { ok: false; error: string };
 
 function buildHeaders(serviceRoleKey: string, extra?: Record<string, string>): HeadersInit {
+  // Supabase's new `sb_secret_...` keys are NOT JWTs; sending them in
+  // `Authorization: Bearer` causes PostgREST to reject with 401 Invalid JWT.
+  const isSecretKeyFormat = serviceRoleKey.startsWith("sb_secret_");
   return {
     "Content-Type": "application/json",
     apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
+    ...(isSecretKeyFormat ? {} : { Authorization: `Bearer ${serviceRoleKey}` }),
     ...extra,
   };
 }

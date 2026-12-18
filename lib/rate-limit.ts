@@ -119,12 +119,13 @@ export class SupabaseRateLimiter implements RateLimiter {
 
   async check(key: string): Promise<RateLimitResult> {
     try {
+      const isSecretKeyFormat = this.serviceRoleKey.startsWith("sb_secret_");
       const response = await this.fetchImpl(`${this.url}/rest/v1/rpc/check_rate_limit`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           apikey: this.serviceRoleKey,
-          Authorization: `Bearer ${this.serviceRoleKey}`,
+          ...(isSecretKeyFormat ? {} : { Authorization: `Bearer ${this.serviceRoleKey}` }),
         },
         body: JSON.stringify({
           p_key: key,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { handleLeadRetryPost } from "@/app/api/lead/retry/route";
 import { handleLeadPost, type LeadRouteEnv } from "@/app/api/lead/route";
-import { CONSENT_TEXT, CONSENT_VERSION } from "@/lib/constants";
+import { CONSENT_TEXT, CONSENT_VERSION, SMS_CONSENT_TEXT } from "@/lib/constants";
 import { SlidingWindowRateLimiter } from "@/lib/rate-limit";
 import { CLOUDFLARE_TEST_SECRET, verifyTurnstileToken } from "@/lib/turnstile";
 
@@ -141,7 +141,10 @@ describe("POST /api/lead", () => {
 
     const inserted = JSON.parse(calls[supabasePostIdx].body ?? "{}");
     expect(inserted.consent_version).toBe(CONSENT_VERSION);
-    expect(inserted.consent_text).toBe(CONSENT_TEXT);
+    expect(inserted.consent_text).toContain("SMS checkbox (opted in):");
+    expect(inserted.consent_text).toContain(SMS_CONSENT_TEXT);
+    expect(inserted.consent_text).toContain(CONSENT_TEXT);
+    expect(inserted.consent_text).toContain("missed-call text-back");
     expect(typeof inserted.consent_timestamp).toBe("string");
 
     expect(calls[firstN8nIdx].headers.get("X-IronInk-Webhook-Secret")).toBe("super-secret-n8n");
@@ -335,6 +338,46 @@ describe("POST /api/lead", () => {
       fetchImpl: mockFetch,
     });
     expect(second.status).toBe(429);
+  });
+
+  it("omits Authorization Bearer header when using Supabase sb_secret_ key format", async () => {
+    const supabaseHeaders: Headers[] = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+
+      if (url.includes("turnstile")) {
+        return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
+      }
+      if (url.includes("/rest/v1/")) {
+        supabaseHeaders.push(new Headers(init?.headers));
+        if (url.includes("check_rate_limit")) {
+          return Response.json([{ allowed: true, remaining: 7, reset_at: "2026-12-18T05:00:00Z" }]);
+        }
+        if (url.includes("/rest/v1/leads") && method === "POST") {
+          return Response.json([{ id: "row-sb", ...JSON.parse(String(init?.body ?? "{}")) }]);
+        }
+        if (url.includes("claim_lead_for_delivery")) {
+          return Response.json([{ id: "row-sb", submission_id: "22222222-2222-4222-8222-222222222222", retry_count: 0 }]);
+        }
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("n8n.example.com")) {
+        return Response.json({ ok: true, completed: true });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+
+    const res = await handleLeadPost(makeRequest(makePayload()), {
+      env: { ...TEST_ENV, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test_key_123" },
+      fetchImpl: mockFetch,
+    });
+    expect(res.status).toBe(201);
+    expect(supabaseHeaders.length).toBeGreaterThan(0);
+    for (const h of supabaseHeaders) {
+      expect(h.get("apikey")).toBe("sb_secret_test_key_123");
+      expect(h.get("Authorization")).toBeNull();
+    }
   });
 });
 
