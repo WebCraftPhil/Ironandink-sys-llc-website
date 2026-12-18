@@ -14,5 +14,5 @@ alter function public.claim_due_leads(integer, integer)
 alter function public.check_rate_limit(text, integer, integer)
   set search_path = public, pg_temp;
 
-alter function public.claim_n8n_execution(uuid, text)
+alter function public.claim_n8n_execution(uuid, text, integer)
   set search_path = public, pg_temp;
