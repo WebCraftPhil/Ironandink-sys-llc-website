@@ -77,13 +77,15 @@ export async function handleLeadRetryPost(
     fetchImpl,
   };
 
-  const claimed = await claimDueLeads(supabaseConfig, 10, 120);
+  const claimed = await claimDueLeads(supabaseConfig, 1, 120);
   if (!claimed.ok) {
     return Response.json({ ok: false, error: claimed.error }, { status: 503 });
   }
 
   const results = [];
-  for (const lead of claimed.leads) {
+  for (let i = 0; i < 10; i += 1) {
+    const lead = claimed.leads[i];
+    if (!lead) break;
     const res = await deliverClaimedLead({
       supabaseConfig,
       lead,
@@ -99,6 +101,13 @@ export async function handleLeadRetryPost(
       attempts: res.attempts,
       statusUpdateFailed: res.statusUpdateFailed ?? false,
     });
+    if (i < 9) {
+      const next = await claimDueLeads(supabaseConfig, 1, 120);
+      if (!next.ok) {
+        return Response.json({ ok: false, error: next.error }, { status: 503 });
+      }
+      claimed.leads.push(...next.leads);
+    }
   }
 
   return Response.json({
