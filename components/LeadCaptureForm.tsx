@@ -455,7 +455,16 @@ export function LeadCaptureForm({
               onChange={(e) => setSmsConsent(e.target.checked)}
               className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--line)] accent-[var(--blue)]"
             />
-            <span>{SMS_CONSENT_TEXT}</span>
+            <span>
+              {SMS_CONSENT_TEXT}{" "}
+              <Link href="/privacy/" className="underline hover:text-[var(--ink)]">
+                Privacy Policy
+              </Link>{" "}
+              &middot;{" "}
+              <Link href="/terms/" className="underline hover:text-[var(--ink)]">
+                Terms
+              </Link>
+            </span>
           </label>
 
           <label className="flex cursor-pointer items-start gap-2.5">

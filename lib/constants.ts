@@ -11,13 +11,15 @@ export const BRAND = {
   ga4Id: "G-QLW5MJWZ59",
 } as const;
 
-export const CONSENT_VERSION = "v1.1-2026-12" as const;
+export const CONSENT_VERSION = "v1.2-2026-12-sms-audit" as const;
 
+// Exact wording shown next to the optional SMS consent checkbox.
 export const SMS_CONSENT_TEXT =
-  "I agree to receive customer-care texts from Iron & Ink Systems LLC about my inquiry, including a follow-up if I call and you miss me. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional.";
+  "I agree to receive customer-care texts from Iron & Ink Systems LLC at the mobile number I provided about this inquiry, including a follow-up if I call and you miss me (missed-call text-back). Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase.";
 
+// General notice shown below the form.
 export const CONSENT_TEXT =
-  "By submitting this form, you agree to the Iron & Ink Systems LLC Privacy Policy and Terms of Service. If you check the SMS consent box and provide your phone number, you agree to receive customer-care texts from Iron & Ink Systems LLC about your inquiry, including a follow-up if you call and we miss you. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional.";
+  "By submitting this form, you agree to the Iron & Ink Systems LLC Privacy Policy and Terms of Service. SMS consent is optional and applies only if you check the SMS box above.";
 
 export interface PricingTier {
   id: "core" | "growth" | "scale";

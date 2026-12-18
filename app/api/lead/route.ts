@@ -1,4 +1,4 @@
-import { BRAND, CONSENT_TEXT, CONSENT_VERSION } from "@/lib/constants";
+import { BRAND, CONSENT_TEXT, CONSENT_VERSION, SMS_CONSENT_TEXT } from "@/lib/constants";
 import { deliverClaimedLead } from "@/lib/lead-delivery";
 import { validateLeadPayload } from "@/lib/lead-schema";
 import {
@@ -255,6 +255,11 @@ export async function handleLeadPost(
   };
 
   const consentTimestamp = new Date().toISOString();
+  // Store the exact consent wording the visitor saw/accepted.
+  const consentText = leadInput.sms_consent
+    ? `SMS checkbox (opted in): ${SMS_CONSENT_TEXT} | Form notice: ${CONSENT_TEXT}`
+    : `SMS checkbox (not checked): ${SMS_CONSENT_TEXT} | Form notice: ${CONSENT_TEXT}`;
+
   const insertResult = await insertLeadIdempotent(supabaseConfig, {
     submission_id: leadInput.submission_id,
     source_page: leadInput.source_page,
@@ -274,7 +279,7 @@ export async function handleLeadPost(
     sms_consent: leadInput.sms_consent,
     consent_timestamp: consentTimestamp,
     consent_version: CONSENT_VERSION,
-    consent_text: CONSENT_TEXT,
+    consent_text: consentText,
     ip_address: clientIp !== "unknown" ? clientIp : undefined,
     user_agent: req.headers.get("user-agent")?.slice(0, 300) ?? undefined,
     utm_source: leadInput.utm_source,
