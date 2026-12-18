@@ -96,6 +96,11 @@ export default function PrivacyPage() {
               </li>
             ))}
           </ul>
+          <p>
+            This site also loads fonts from Google Fonts (<code className="rounded bg-[var(--paper)] px-1.5 py-0.5">fonts.googleapis.com</code>{" "}
+            / <code className="rounded bg-[var(--paper)] px-1.5 py-0.5">fonts.gstatic.com</code>) to display typography; when your browser requests
+            these font files, your IP address and standard request headers are sent to Google.
+          </p>
         </section>
 
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">

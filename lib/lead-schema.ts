@@ -138,6 +138,8 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
           typeof candidate.areaTitle === "string" &&
           typeof candidate.score === "number" &&
           typeof candidate.maxScore === "number" &&
+          Number.isFinite(candidate.score) &&
+          Number.isFinite(candidate.maxScore) &&
           typeof candidate.finding === "string"
         );
       })

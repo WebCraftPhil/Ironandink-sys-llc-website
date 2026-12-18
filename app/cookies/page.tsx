@@ -23,6 +23,11 @@ export default function CookiesPage() {
             to remember your analytics preference. These do not track you across third-party
             advertising networks.
           </p>
+          <p>
+            This site also loads fonts from Google Fonts (<code className="rounded bg-[var(--paper)] px-1.5 py-0.5">fonts.googleapis.com</code>{" "}
+            / <code className="rounded bg-[var(--paper)] px-1.5 py-0.5">fonts.gstatic.com</code>) so pages render with our intended typography.
+            Requesting those font files sends your IP address and standard browser headers to Google.
+          </p>
         </section>
 
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">

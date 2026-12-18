@@ -27,11 +27,20 @@ export function CookieConsent() {
     try {
       const raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as ConsentState;
-        setConsent(parsed);
-        setBannerOpen(false);
-        if (!parsed.analytics) {
-          revokeGa4Tracking(ga4Id);
+        const parsed = JSON.parse(raw) as unknown;
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          typeof (parsed as { analytics?: unknown }).analytics === "boolean"
+        ) {
+          const valid = parsed as ConsentState;
+          setConsent(valid);
+          setBannerOpen(false);
+          if (!valid.analytics) {
+            revokeGa4Tracking(ga4Id);
+          }
+        } else {
+          setBannerOpen(true);
         }
       } else {
         setBannerOpen(true);

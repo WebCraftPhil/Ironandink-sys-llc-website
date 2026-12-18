@@ -90,6 +90,7 @@ export function LeadCaptureForm({
   const renderTurnstile = useCallback(() => {
     if (
       !sitekey ||
+      submitted ||
       !turnstileContainer.current ||
       widgetIdRef.current !== null ||
       typeof window === "undefined" ||
@@ -112,9 +113,19 @@ export function LeadCaptureForm({
         setTurnstileToken("");
       },
     });
-  }, [sitekey, turnstileAction]);
+  }, [sitekey, turnstileAction, submitted]);
 
   useEffect(() => {
+    if (submitted) {
+      // Remove the widget when the form is hidden so a fresh token is issued on return.
+      if (widgetIdRef.current !== null && typeof window !== "undefined" && window.turnstile?.remove) {
+        window.turnstile.remove(widgetIdRef.current);
+      }
+      widgetIdRef.current = null;
+      setTurnstileToken("");
+      return;
+    }
+
     renderTurnstile();
     return () => {
       if (
@@ -126,12 +137,13 @@ export function LeadCaptureForm({
         widgetIdRef.current = null;
       }
     };
-  }, [renderTurnstile]);
+  }, [renderTurnstile, submitted]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMessage(null);
     setSubmitting(true);
+    let succeeded = false;
 
     try {
       const params =
@@ -186,7 +198,9 @@ export function LeadCaptureForm({
         marketing_consent: marketingConsent,
       });
 
+      succeeded = true;
       setSubmitted(true);
+      // Keep submission_id stable across transient error retries, but rotate after a successful submit.
       setSubmissionId(createSubmissionId());
       setFirstName("");
       setLastName("");
@@ -204,9 +218,19 @@ export function LeadCaptureForm({
       );
     } finally {
       setSubmitting(false);
+      // Turnstile tokens are single-use; always clear and require a fresh token after any attempt.
+      setTurnstileToken("");
       if (widgetIdRef.current !== null && typeof window !== "undefined" && window.turnstile) {
-        window.turnstile.reset(widgetIdRef.current);
-        setTurnstileToken("");
+        if (window.turnstile.remove) {
+          window.turnstile.remove(widgetIdRef.current);
+          widgetIdRef.current = null;
+          // On error the form is still visible; render a fresh widget so the user can retry.
+          if (!succeeded) {
+            setTimeout(() => renderTurnstile(), 0);
+          }
+        } else {
+          window.turnstile.reset(widgetIdRef.current);
+        }
       }
     }
   }

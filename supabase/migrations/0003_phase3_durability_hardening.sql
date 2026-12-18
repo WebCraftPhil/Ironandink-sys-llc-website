@@ -171,6 +171,10 @@ begin
   end if;
 
   -- Unfinished claim: allow same-execution resume, or stale takeover after floor.
+  -- WARNING: stale takeover can overlap a still-running prior execution.
+  -- Only enable takeover when workflow timeout/cancellation guarantees no prior run
+  -- can still mutate downstream systems after p_stale_after_seconds, or when every
+  -- downstream mutation is idempotent/checkpointed by submission_id.
   if (
     (p_execution_id is not null and v_existing.execution_id = p_execution_id)
     or v_existing.claimed_at < v_now - make_interval(secs => greatest(60, p_stale_after_seconds))
