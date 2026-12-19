@@ -4,9 +4,10 @@ import { LeadCaptureForm } from "@/components/LeadCaptureForm";
 import { BRAND } from "@/lib/constants";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "https://ironandinksystems.com/demo/" },
   title: "Book a 20-Min Demo",
   description:
-    "Schedule a 20-minute live demo of Iron & Ink Systems missed-call text-back and lead capture, or send us a message directly.",
+    "Schedule a 20-minute walkthrough of Iron & Ink Systems lead capture and missed-call follow-up plans, or send an inquiry directly.",
 };
 
 export default function DemoPage() {
@@ -15,11 +16,10 @@ export default function DemoPage() {
       <section className="border-b border-[var(--line)] bg-[var(--ink)] py-14 text-[var(--white)]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight sm:text-5xl">
-            Book a 20-Minute Live Demo
+            Book a 20-Minute System Walkthrough
           </h1>
           <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-300">
-            Pick a time directly on Phil&apos;s calendar to see missed-call text-back in action, or
-            fill out the form beside it if you prefer we follow up by email or text.
+            Pick a time on Phil&apos;s calendar to review lead capture and missed-call follow-up options, or fill out the form to send an inquiry. Live SMS demonstrations depend on messaging readiness.
           </p>
         </div>
       </section>
@@ -74,7 +74,7 @@ export default function DemoPage() {
             sourcePage="demo"
             turnstileAction="demo_lead"
             heading="Prefer Async Follow-Up?"
-            subheading="Send your details here and we will text or email you with available times and answers."
+            subheading="Send your details here so we can follow up about your inquiry using the available contact options."
             submitLabel="Send Demo Request"
           />
         </div>

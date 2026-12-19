@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BRAND } from "@/lib/constants";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "https://ironandinksystems.com/terms/" },
   title: "Terms of Service",
   description: `Terms of Service for ${BRAND.name}.`,
 };

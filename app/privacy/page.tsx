@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BRAND } from "@/lib/constants";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "https://ironandinksystems.com/privacy/" },
   title: "Privacy Policy",
   description: `Privacy Policy and data processor disclosures for ${BRAND.name}.`,
 };

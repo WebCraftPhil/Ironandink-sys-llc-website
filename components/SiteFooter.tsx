@@ -48,8 +48,13 @@ export function SiteFooter() {
           </p>
           <ul className="space-y-2 text-sm">
             <li>
-              <Link href="/#how-it-works" className="hover:text-[var(--white)]">
+              <Link href="/services/missed-call-text-back/" className="hover:text-[var(--white)]">
                 Missed-Call Text-Back
+              </Link>
+            </li>
+            <li>
+              <Link href="/services/" className="hover:text-[var(--white)]">
+                All services
               </Link>
             </li>
             <li>

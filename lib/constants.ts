@@ -40,14 +40,14 @@ export const PRICING_TIERS: PricingTier[] = [
     name: "Core Text-Back",
     priceMonthly: 97,
     summary:
-      "Stop losing callers to voicemail. Instant missed-call SMS reply and lead log for solo operators.",
+      "A planned missed-call follow-up and lead log for solo operators, with messaging readiness confirmed during setup.",
     ctaLabel: "Book a 20-Min Demo",
     features: [
-      "Instant missed-call SMS text-back (under 15 seconds)",
+      "Missed-call SMS configuration for eligible callers (after approval)",
       "Business-hours & after-hours reply templates",
-      "1 dedicated local tracking number included",
+      "One local tracking number, subject to availability and agreed scope",
       "Lead capture web form integration",
-      "Email & SMS alert on every new reply",
+      "Reply notification routing options",
     ],
   },
   {
@@ -55,15 +55,15 @@ export const PRICING_TIERS: PricingTier[] = [
     name: "Growth Pipeline",
     priceMonthly: 197,
     summary:
-      "Full call, web, and calendar capture with CRM sync and automated follow-up sequences.",
+      "Build on the core intake with scoped CRM, booking and follow-up integrations.",
     ctaLabel: "Start with Growth",
     highlighted: true,
     features: [
-      "Everything in Core Text-Back (1 dedicated local tracking number)",
-      "2-way SMS conversation inbox & mobile alerts",
-      "Cal.com booking link & appointment reminders",
-      "HubSpot CRM contact & deal sync via n8n",
-      "5-day unresponsive-lead follow-up sequence",
+      "Core Text-Back features, subject to setup and messaging readiness",
+      "Two-way SMS inbox and alert configuration, where supported",
+      "Cal.com booking and configured reminder options",
+      "HubSpot contact and deal integration planning via n8n",
+      "Configurable follow-up sequence for eligible inquiries",
     ],
   },
   {
@@ -71,14 +71,14 @@ export const PRICING_TIERS: PricingTier[] = [
     name: "Multi-Crew Dispatch",
     priceMonthly: 297,
     summary:
-      "Built for multi-truck trades needing custom routing, review requests, and priority support.",
+      "For multi-crew trades needing scoped routing, review requests and ongoing support.",
     ctaLabel: "Discuss Scale Setup",
     features: [
-      "Everything in Growth Pipeline",
-      "Up to 3 local tracking numbers & crew routing",
-      "Post-job Google review request automation",
-      "Custom n8n workflow webhooks & reporting",
-      "Priority onboarding & quarterly tuning call",
+      "Growth Pipeline features, subject to agreed scope",
+      "Up to three local tracking numbers and crew routing, subject to availability",
+      "Post-job review request workflow configuration",
+      "Scoped n8n integrations and reporting",
+      "Onboarding and quarterly tuning discussion",
     ],
   },
 ];

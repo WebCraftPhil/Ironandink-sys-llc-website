@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { LeadLeakAuditClient } from "@/components/LeadLeakAuditClient";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "https://ironandinksystems.com/lead-leak-audit/" },
   title: "Free 5-Area Lead Leak Audit",
   description:
     "Score your missed-call response, after-hours coverage, form speed, quote follow-up, and review capture in 60 seconds. No email required to see your results.",

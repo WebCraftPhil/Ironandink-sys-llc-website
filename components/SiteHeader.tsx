@@ -7,7 +7,7 @@ import { BRAND } from "@/lib/constants";
 
 const NAV_LINKS = [
   { href: "/#how-it-works", label: "How It Works" },
-  { href: "/#services", label: "Services" },
+  { href: "/services/", label: "Services" },
   { href: "/pricing/", label: "Pricing" },
   { href: "/lead-leak-audit/", label: "Lead Leak Audit" },
   { href: "/demo/", label: "Book Demo" },

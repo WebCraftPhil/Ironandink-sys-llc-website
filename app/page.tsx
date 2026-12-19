@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -12,6 +13,10 @@ import {
 } from "lucide-react";
 import { LeadCaptureForm } from "@/components/LeadCaptureForm";
 import { BRAND } from "@/lib/constants";
+import { JsonLd } from "@/components/JsonLd";
+import { canonicalUrl, homeStructuredData } from "@/lib/seo";
+
+export const metadata: Metadata = { alternates: { canonical: canonicalUrl("/") } };
 
 const FLOW_STEPS = [
   {
@@ -23,23 +28,23 @@ const FLOW_STEPS = [
   },
   {
     step: "2",
-    title: "Instant SMS text-back",
+    title: "Eligible SMS follow-up",
     detail:
-      "Within 15 seconds, your business number texts them: \"Sorry we missed your call — how can we help?\"",
+      "After messaging approval and setup, an eligible missed call can trigger a customer-care reply.",
     icon: MessageSquareText,
   },
   {
     step: "3",
     title: "Lead logged & routed",
     detail:
-      "Their reply alerts your phone, logs into your CRM, and drops a booking link if they want an estimate.",
+      "Route the reply to the right person and, where configured, connect it to your lead record or booking link.",
     icon: Workflow,
   },
   {
     step: "4",
-    title: "Job booked on your calendar",
+    title: "Next step for the inquiry",
     detail:
-      "Instead of calling the next contractor on Google, they reply to your text and lock in a time.",
+      "Give the customer a clear way to request an estimate and let your team confirm the next step.",
     icon: CalendarCheck,
   },
 ];
@@ -48,30 +53,30 @@ const SERVICES = [
   {
     title: "Missed-Call Text-Back",
     description:
-      "Automated SMS replies triggered on missed, busy, or after-hours calls so leads stay warm while your crew stays focused.",
+      "Plan automated replies to eligible missed, busy, or after-hours calls once your messaging setup is approved and tested.",
     points: [
-      "Under-15-second response time",
+      "Consent-aware reply configuration",
       "Separate daytime & after-hours scripts",
-      "Works alongside your existing phone line",
+      "Options for your existing phone line",
     ],
   },
   {
     title: "Web & Estimate Capture",
     description:
-      "Fast, spam-protected quote forms that save every inquiry before forwarding it to your inbox and CRM.",
+      "Spam-protected quote forms with durable lead storage, controlled recovery and routing options.",
     points: [
       "Cloudflare Turnstile bot protection",
-      "Instant email & SMS notifications",
-      "Zero lost submissions on webhook hiccups",
+      "Notification and CRM integration options",
+      "Retry and duplicate-handling safeguards",
     ],
   },
   {
     title: "Calendar & Follow-Up Automation",
     description:
-      "Self-serve 20-minute estimate booking paired with polite SMS and email reminders that cut no-shows.",
+      "Self-serve estimate booking with configurable follow-up and reminders, subject to channel availability.",
     points: [
       "Cal.com scheduling integration",
-      "5-day follow-up for unbooked quotes",
+      "Configurable follow-up for unbooked quotes",
       "Post-job Google review requests",
     ],
   },
@@ -80,11 +85,11 @@ const SERVICES = [
 const FAQS = [
   {
     q: "Do I have to change my current business phone number?",
-    a: "No. We can forward missed calls from your existing line or pair a dedicated local tracking number so your current number keeps ringing as usual.",
+    a: "Not necessarily. We review your phone provider and call routing before recommending forwarding or a dedicated local tracking number.",
   },
   {
     q: "How fast can this be live for my business?",
-    a: "Most Core and Growth setups are configured within 5–7 business days, including A2P 10DLC SMS registration and test calls.",
+    a: "Timing depends on your existing systems, scope, carrier registration and integration testing. We agree the setup plan before turning on live messaging.",
   },
   {
     q: "Are there long-term contracts?",
@@ -92,13 +97,14 @@ const FAQS = [
   },
   {
     q: "What happens if a customer replies to the automated text?",
-    a: "You get an immediate notification so you or your office manager can jump into the conversation, or let them book directly on your calendar.",
+    a: "Once reply routing is configured, your team can review incoming replies and follow up or share the appropriate booking option.",
   },
 ];
 
 export default function HomePage() {
   return (
     <div>
+      <JsonLd data={homeStructuredData()} />
       {/* Hero */}
       <section className="border-b border-[var(--line)] bg-[var(--ink)] text-[var(--white)]">
         <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-24">
@@ -108,9 +114,7 @@ export default function HomePage() {
               <span className="text-[var(--blue)]">Voicemail</span>
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
-              When you miss a call on a job site, 8 out of 10 callers won&apos;t leave a
-              voicemail—they call the next contractor on Google. Iron &amp; Ink texts them
-              back in under 15 seconds and turns missed calls into booked estimates.
+              When you miss a call on a job site, a potential customer may move on before you can call back. Iron &amp; Ink builds lead capture and follow-up systems that give your business a clearer way to respond. Live SMS depends on messaging approval and tested configuration.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
@@ -130,11 +134,11 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-slate-300">
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="h-4 w-4 text-[var(--blue)]" aria-hidden="true" />
-                Live in ~1 week
+                Setup plan agreed up front
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 text-[var(--blue)]" aria-hidden="true" />
-                Month-to-month, no contracts
+                Month-to-month plans
               </span>
               <span>Manchester, NH &amp; New England Trades</span>
             </div>
@@ -149,11 +153,11 @@ export default function HomePage() {
                     Missed-Call Text-Back Preview
                   </p>
                   <p className="text-xs text-slate-300">
-                    Triggered automatically 12 seconds after an unanswered call
+                    Illustrative example of an eligible missed-call follow-up
                   </p>
                 </div>
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-                  Active
+                <span className="rounded-full bg-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-100">
+                  Example
                 </span>
               </div>
 
@@ -165,17 +169,17 @@ export default function HomePage() {
 
                 <div className="ml-auto max-w-[88%] rounded-2xl rounded-br-sm bg-[var(--blue2)] px-4 py-3 text-white shadow">
                   <p className="leading-relaxed">
-                    Hey! This is Granite HVAC — sorry we missed your call. Are you looking for a
+                    Hey! This is an example HVAC business — sorry we missed your call. Are you looking for a
                     repair or a quote? Reply here and we&apos;ll get right back to you.
                   </p>
-                  <p className="mt-1 text-[10px] text-sky-100/80">Sent automatically &middot; 0:12</p>
+                  <p className="mt-1 text-[10px] text-sky-100/80">Example automated reply</p>
                 </div>
 
                 <div className="mr-auto max-w-[88%] rounded-2xl rounded-bl-sm bg-slate-800 px-4 py-3 text-slate-100">
                   <p className="leading-relaxed">
                     AC stopped blowing cold air in Bedford. Can someone come out tomorrow?
                   </p>
-                  <p className="mt-1 text-[10px] text-slate-400">Customer replied &middot; 0:48</p>
+                  <p className="mt-1 text-[10px] text-slate-400">Example customer reply</p>
                 </div>
 
                 <div className="ml-auto max-w-[88%] rounded-2xl rounded-br-sm bg-[var(--blue2)] px-4 py-3 text-white shadow">
@@ -183,7 +187,7 @@ export default function HomePage() {
                     Got it — we have 9:00 AM or 1:30 PM open tomorrow. Grab a slot here or reply
                     with your preference: cal.com/...
                   </p>
-                  <p className="mt-1 text-[10px] text-sky-50/90">Lead captured in CRM</p>
+                  <p className="mt-1 text-[10px] text-sky-50/90">Example handoff to booking</p>
                 </div>
               </div>
             </div>
@@ -240,24 +244,23 @@ export default function HomePage() {
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
             <h2 className="font-display text-4xl font-bold uppercase text-[var(--ink)] sm:text-5xl">
-              See the System in Action
+              Explore the Follow-Up Workflow
             </h2>
             <p className="text-base leading-relaxed text-[var(--muted)]">
-              No bloated enterprise software to learn. Watch how a missed call, a web form, and
-              a calendar booking connect into one clean workflow you can manage from your phone.
+              Walk through how a missed call, a web inquiry and a booking link can fit into a practical workflow. We show what is configured and what still needs testing.
             </p>
             <ul className="space-y-2.5 text-sm text-[var(--ink)]">
               <li className="flex items-start gap-2.5">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--blue)]" aria-hidden="true" />
-                <span>Real-time missed-call SMS trigger demonstration</span>
+                <span>Missed-call workflow preview and messaging readiness</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--blue)]" aria-hidden="true" />
-                <span>How leads land in Supabase &amp; HubSpot without duplicates</span>
+                <span>How our tested website intake stores leads and handles duplicate submissions</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--blue)]" aria-hidden="true" />
-                <span>20-minute live walkthrough tailored to your trade</span>
+                <span>20-minute walkthrough tailored to your trade</span>
               </li>
             </ul>
             <div className="pt-2">
@@ -265,7 +268,7 @@ export default function HomePage() {
                 href="/demo/"
                 className="inline-flex items-center gap-2 rounded-lg bg-[var(--navy)] px-5 py-3 text-sm font-semibold text-[var(--white)] transition hover:bg-[var(--ink)]"
               >
-                Schedule Your Live Walkthrough
+                Schedule Your Walkthrough
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
@@ -276,17 +279,16 @@ export default function HomePage() {
               <div className="flex aspect-video flex-col items-center justify-center rounded-xl border border-slate-700 bg-[var(--navy)]/90 p-6 text-center">
                 <PlayCircle className="h-14 w-14 text-[var(--blue)]" aria-hidden="true" />
                 <p className="mt-4 font-display text-2xl font-bold uppercase tracking-wide">
-                  2-Minute System Walkthrough
+                  Personal System Walkthrough
                 </p>
                 <p className="mt-2 max-w-md text-sm text-slate-300">
-                  Want to test a live missed-call text-back on your own phone? Book a 20-minute
-                  demo and we will trigger it live together.
+                  Book a 20-minute consultation to review the system, see the lead capture workflow, and discuss what needs to be in place for live messaging.
                 </p>
                 <Link
                   href="/demo/"
                   className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[var(--blue2)] px-5 py-2.5 text-sm font-semibold text-[var(--white)] hover:bg-[var(--blue-hover)]"
                 >
-                  Book Live Demo
+                  Book Walkthrough
                 </Link>
               </div>
             </div>
@@ -303,8 +305,7 @@ export default function HomePage() {
                 Core Lead Capture Services
               </h2>
               <p className="text-base text-[var(--muted)]">
-                Every system is built to catch leads fast, protect your data, and eliminate manual
-                copy-pasting.
+                We build systems to help capture inquiries, manage data responsibly and reduce manual copy-pasting.
               </p>
             </div>
             <Link
@@ -313,6 +314,9 @@ export default function HomePage() {
             >
               Compare $97 / $197 / $297 plans
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <Link href="/services/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--blue2)] hover:underline">
+              Explore all services <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
 
@@ -371,7 +375,7 @@ export default function HomePage() {
             <p className="text-base leading-relaxed text-slate-300">
               When you work with Iron &amp; Ink, you talk directly to the person building and
               maintaining your system. No offshore ticket queues, no mystery automations—just
-              dependable call, text, and web capture that pays for itself with a single saved job.
+              practical call, text, and web capture with clear scope and measurable goals.
             </p>
           </div>
           <div className="rounded-2xl border border-slate-700 bg-[var(--ink)] p-6 lg:col-span-5">
