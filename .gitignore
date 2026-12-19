@@ -155,3 +155,19 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# vinext / Cloudflare Workers
+next-env.d.ts
+.vinext/
+.cloudflare/
+.wrangler/
+
+# Local Wrangler / cf secrets & sensitive credential files
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
