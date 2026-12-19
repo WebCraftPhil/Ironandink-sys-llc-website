@@ -32,7 +32,6 @@ export async function deliverClaimedLead(options: {
       const completedAt = record?.completed_at;
       const claimedAtMs = record?.claimed_at ? Date.parse(record.claimed_at) : Number.NaN;
       const ledgerClaimStale = Number.isFinite(claimedAtMs) && claimedAtMs < Date.now() - 120_000;
-      const retriesExhausted = (lead.retry_count ?? 0) >= (lead.max_retries ?? 5);
 
       if (!lookup.ok) {
         await updateLeadStatus(
@@ -75,7 +74,7 @@ export async function deliverClaimedLead(options: {
         };
       }
 
-      if (lead.n8n_forwarded_at || (record && !ledgerClaimStale)) {
+      if (lead.n8n_forwarded_at || record) {
         const update = await updateLeadStatus(
           supabaseConfig,
           lead.submission_id,
@@ -84,7 +83,9 @@ export async function deliverClaimedLead(options: {
             processing_started_at: now,
             last_error: lead.n8n_forwarded_at
               ? "Delivery was acknowledged but downstream completion is not yet confirmed."
-              : "Downstream execution is still within its claim lease.",
+              : ledgerClaimStale
+                ? "Downstream execution claim expired without verified completion; awaiting reconciliation."
+                : "Downstream execution is still within its claim lease.",
           },
           { processingStartedAt: claimOwnerStartedAt },
         );
@@ -97,31 +98,6 @@ export async function deliverClaimedLead(options: {
         };
       }
 
-      if (record && ledgerClaimStale && (retriesExhausted || lead.terminal_failure)) {
-        const update = await updateLeadStatus(
-          supabaseConfig,
-          lead.submission_id,
-          {
-            status: "failed",
-            terminal_failure: true,
-            processing_started_at: null,
-            next_retry_at: null,
-            last_error: "Downstream execution claim expired without verified completion.",
-          },
-          { processingStartedAt: claimOwnerStartedAt },
-        );
-        return {
-          ok: false,
-          deliveryState: "failed" as const,
-          attempts: 0,
-          statusUpdateFailed: !update.ok,
-          error: update.error,
-          retryable: false,
-        };
-      }
-
-      // A stale downstream claim can be safely taken over by the production
-      // workflow's atomic claim RPC, which fences completion by execution ID.
       return null;
     },
     onAttempt: async (attempt) => {

@@ -97,7 +97,7 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
   const phone = cleanOptionalString(body.phone, 40);
   if (phone) {
     const normalized = phone.replace(/[\s().-]/g, "");
-    if (!/^\+?1?[2-9]\d{2}[2-9]\d{6}$/.test(normalized)) {
+    if (!/^(?:\+1|1)?[2-9]\d{2}[2-9]\d{6}$/.test(normalized)) {
       fieldErrors.phone = "Please enter a valid US phone number.";
     }
   }

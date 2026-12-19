@@ -388,7 +388,7 @@ export default function HomePage() {
                 <dd>
                   <a
                     href={BRAND.phoneHref}
-                    className="font-semibold text-[var(--blue2)] tabular-nums hover:underline"
+                    className="font-semibold text-[var(--blue)] tabular-nums hover:underline"
                   >
                     {BRAND.phoneDisplay}
                   </a>
@@ -399,7 +399,7 @@ export default function HomePage() {
                 <dd>
                   <a
                     href={BRAND.emailHref}
-                    className="font-semibold text-[var(--blue2)] hover:underline"
+                    className="font-semibold text-[var(--blue)] hover:underline"
                   >
                     {BRAND.email}
                   </a>

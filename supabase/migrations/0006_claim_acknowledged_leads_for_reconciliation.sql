@@ -29,7 +29,6 @@ as $$
       and not exists (
         select 1 from public.n8n_processed_leads n
         where n.submission_id = public.leads.submission_id
-          and n.completed_at is not null
       )
     returning id
   )
@@ -84,7 +83,6 @@ as $$
         and not exists (
           select 1 from public.n8n_processed_leads n
           where n.submission_id = public.leads.submission_id
-            and n.completed_at is not null
         )
       order by processing_started_at asc
       limit greatest(1, least(p_limit, 50))
@@ -173,6 +171,11 @@ as $$
             and n.claimed_at < now() - make_interval(secs => greatest(60, p_stale_after_seconds))
         )
       )
+    and (
+      status <> 'failed'
+      or next_retry_at is null
+      or next_retry_at <= now()
+    )
     order by coalesce(n8n_forwarded_at, created_at) asc
     limit greatest(1, least(p_limit, 10))
     for update skip locked

@@ -178,9 +178,10 @@ describe("deliverClaimedLead", () => {
     expect(ledgerLookups).toBe(2);
   });
 
-  it("takes over a stale unfinished downstream claim safely", async () => {
+  it("suppresses POST for a stale unfinished downstream claim and preserves reconciliation", async () => {
     let postCount = 0;
     let patchCount = 0;
+    let finalPatch: Record<string, unknown> | undefined;
     const result = await deliverClaimedLead({
       supabaseConfig: {
         ...config,
@@ -195,6 +196,7 @@ describe("deliverClaimedLead", () => {
           }
           if (init?.method === "PATCH") {
             patchCount += 1;
+            finalPatch = JSON.parse(String(init.body)) as Record<string, unknown>;
             return Response.json([{ submission_id: lead().submission_id }]);
           }
           throw new Error("Unexpected request");
@@ -209,9 +211,13 @@ describe("deliverClaimedLead", () => {
         return Response.json({ completed: true, executionId: "new-exec" });
       }) as typeof fetch,
     });
-    expect(result.deliveryState).toBe("completed");
-    expect(postCount).toBe(1);
-    expect(patchCount).toBe(2);
+    expect(result.deliveryState).toBe("processing");
+    expect(result.ok).toBe(true);
+    expect(postCount).toBe(0);
+    expect(patchCount).toBe(1);
+    expect(finalPatch?.status).toBe("processing");
+    expect(finalPatch?.terminal_failure).toBeUndefined();
+    expect(typeof finalPatch?.processing_started_at).toBe("string");
   });
 
   it("reconciles a terminal website attempt from completed ledger without a POST", async () => {

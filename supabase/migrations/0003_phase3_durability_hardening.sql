@@ -177,7 +177,10 @@ begin
   -- downstream mutation is idempotent/checkpointed by submission_id.
   if (
     (p_execution_id is not null and v_existing.execution_id = p_execution_id)
-    or v_existing.claimed_at < v_now - make_interval(secs => greatest(60, p_stale_after_seconds))
+    or (
+      v_existing.claimed_at < v_now - make_interval(secs => greatest(60, p_stale_after_seconds))
+      and (p_execution_id is not null or v_existing.execution_id is null)
+    )
   ) then
     update public.n8n_processed_leads n
     set

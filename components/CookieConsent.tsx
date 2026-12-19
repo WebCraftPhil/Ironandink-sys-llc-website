@@ -48,17 +48,17 @@ export function CookieConsent() {
     const handleStorage = (event: StorageEvent) => {
       const change = parseConsentStorageChange(event.key, event.newValue);
       if (!change.handled) return;
-      if (!change.consent) {
-        setConsent(null);
-        setBannerOpen(true);
-        revokeGa4Tracking(ga4Id);
-        return;
-      }
       try {
-        const next = change.consent;
-        if (!next) throw new Error("Invalid consent");
+        const next = parseAnalyticsConsent(window.localStorage.getItem(CONSENT_STORAGE_KEY));
+        if (!next) {
+          setConsent(null);
+          setBannerOpen(true);
+          revokeGa4Tracking(ga4Id);
+          return;
+        }
         setConsent(next);
         setBannerOpen(false);
+        setSaveError(false);
         if (next.analytics) grantGa4Tracking(ga4Id);
         else revokeGa4Tracking(ga4Id);
       } catch {

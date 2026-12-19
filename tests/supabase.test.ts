@@ -57,8 +57,16 @@ describe("atomic delivery claims", () => {
 describe("migration 0006 claim guards", () => {
   it("excludes completed downstream ledger rows from every normal claim path", () => {
     const sql = readFileSync("supabase/migrations/0006_claim_acknowledged_leads_for_reconciliation.sql", "utf8");
-    const deliveryClaim = sql.split("create or replace function public.claim_due_leads")[0];
-    const dueClaim = sql.split("create or replace function public.claim_due_leads")[1].split("revoke all on function public.claim_lead_for_delivery")[0];
+    const deliveryFunction = sql
+      .split("create or replace function public.claim_lead_for_delivery")[1]
+      .split("create or replace function public.claim_due_leads")[0];
+    const deliveryClaim = deliveryFunction.slice(
+      deliveryFunction.lastIndexOf("returning id"),
+    );
+    const dueFunction = sql
+      .split("create or replace function public.claim_due_leads")[1]
+      .split("revoke all on function public.claim_lead_for_delivery")[0];
+    const dueClaim = dueFunction.slice(dueFunction.indexOf("candidates as ("));
     expect(deliveryClaim).toMatch(/not exists\s*\([\s\S]*n\.completed_at is not null/i);
     expect(deliveryClaim).toMatch(/and n8n_forwarded_at is null\s+and \(/i);
     expect(dueClaim).toMatch(/not exists\s*\([\s\S]*n\.completed_at is not null/i);
@@ -66,6 +74,17 @@ describe("migration 0006 claim guards", () => {
     // Terminal reconciliation leases must not be eligible for normal redelivery.
     expect(deliveryClaim).toMatch(/retry_count < max_retries\s+and terminal_failure = false\s+and n8n_forwarded_at is null/i);
     expect(dueClaim).toMatch(/retry_count < max_retries\s+and terminal_failure = false\s+and n8n_forwarded_at is null/i);
+    // Exhausted stale rows with any downstream ledger row (even unfinished) remain
+    // eligible for reconciliation instead of being terminalized.
+    const deliveryExhaustion = deliveryFunction.slice(
+      0,
+      deliveryFunction.lastIndexOf("returning id"),
+    );
+    const dueExhaustion = dueFunction.slice(0, dueFunction.indexOf("candidates as ("));
+    expect(deliveryExhaustion).not.toMatch(/n\.completed_at/i);
+    expect(dueExhaustion).not.toMatch(/n\.completed_at/i);
+    expect(deliveryExhaustion).toMatch(/not exists\s*\([\s\S]*n\.submission_id = public\.leads\.submission_id\s*\)/i);
+    expect(dueExhaustion).toMatch(/not exists\s*\([\s\S]*n\.submission_id = public\.leads\.submission_id\s*\)/i);
   });
 
   it("leases completed ledger rows regardless of website status for reconciliation", () => {
@@ -74,6 +93,9 @@ describe("migration 0006 claim guards", () => {
     expect(ackClaim).toMatch(/status in \('pending', 'failed'\)/);
     expect(ackClaim).toMatch(/n\.completed_at is not null/i);
     expect(ackClaim).toMatch(/n\.claimed_at < now\(\) - make_interval/i);
+    // Failed rows wait until their scheduled retry time so an older row cannot
+    // starve newer eligible work in a limit-1 reconciliation claim loop.
+    expect(ackClaim).toMatch(/status <> 'failed'\s+or next_retry_at is null\s+or next_retry_at <= now\(\)/i);
     // A leased pending/failed row must become processing atomically so
     // a second reconciliation request cannot immediately reclaim it.
     expect(ackClaim).toMatch(/update public\.leads l\s+set status = 'processing',\s+processing_started_at = now\(\)/i);

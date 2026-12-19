@@ -42,6 +42,17 @@ describe("validateLeadPayload", () => {
     }
   });
 
+  it("accepts domestic and +1 country-code phones but rejects a bare leading plus sign", () => {
+    for (const phone of ["(603) 555-0199", "1-603-555-0199", "+1 (603) 555-0199"]) {
+      expect(validateLeadPayload({ ...VALID_PAYLOAD, phone }).ok).toBe(true);
+    }
+    for (const phone of ["+6035550199", "+ 603 555 0199"]) {
+      const res = validateLeadPayload({ ...VALID_PAYLOAD, phone });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.fieldErrors?.phone).toBeTruthy();
+    }
+  });
+
   it("rejects invalid submission_id UUIDs and out-of-range audit scores", () => {
     const res = validateLeadPayload({
       ...VALID_PAYLOAD,
