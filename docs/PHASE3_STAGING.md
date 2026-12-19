@@ -8,7 +8,7 @@ This runbook prepares an isolated staging deployment of the **Iron & Ink Systems
 
 Use a **dedicated staging Supabase project** (separate `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`) to guarantee complete database isolation from production.
 
-Apply canonical migrations 0001–0007 in order. The first three establish the schema:
+Apply canonical migrations 0001–0008 in order. The first three establish the schema:
 
 1. [`supabase/migrations/0001_create_leads_table.sql`](../supabase/migrations/0001_create_leads_table.sql)
    - Creates `public.leads` with `submission_id` uniqueness, status check (`pending`, `processing`, `completed`, `failed`), consent audit fields, and RLS locked to `service_role`.
@@ -91,14 +91,17 @@ pnpm run deploy:prod
 
 ## 3. Isolated n8n Staging Workflows & Durable Deduplication
 
-**Current state verified 2026-12-18:** staging migration history is 0001–0007;
+**Current state verified 2026-12-19:** staging migration history is 0001–0008;
 production remains 0001–0005. Production capture workflow `dxJ056XtK2eqmPSJ`
 is active and uses durable database claims and verified completion. The legacy
 workflow `3ZajO8nidrRkRyOm` remains inactive. Staging capture workflow
 `UE9qAPvs6uNy6dZs` is active on version
 `df3ba806-9347-4a3d-afb4-4eea38fc6ba3` and now uses the same capture-only
 durable claim and completion protocol, against the separate staging database.
-The staging recovery scheduler remains inactive.
+The staging recovery scheduler remains inactive. Manual execution 3792 authenticated and found zero due leads;
+3793 reconciled an intentionally stale synthetic lead with zero webhook POSTs,
+retaining original execution 3788 and consent evidence. All four staging leads
+were verified completed afterward.
 
 Migration review: the redundant `0004_prevent_acknowledged_lead_reclaim.sql`
 was never applied in either database and was removed locally on 2026-12-19
@@ -107,9 +110,10 @@ The canonical applied `0004_fix_function_search_paths.sql` is retained.
 
 Staging has received 0005, 0006 (reconciliation lease and terminal failures),
 and 0007 (aligns the three-argument claim RPC with production and disables
-the legacy two-argument overload). Production still needs 0006 and review of
-0007 before deploying the updated Worker; do not reapply existing migrations
-or change production without approval.
+the legacy two-argument overload). Migration 0008 preserves previous applied
+migration files and introduces the corrected recovery and execution claim guards.
+Staging applied 0008 on 2026-12-19; production needs 0006–0008 before deploying the updated Worker.
+Do not reapply existing migrations or change production without approval.
 
 Manual staging workflow tests replayed the two previously submitted synthetic
 leads: execution 3777 (SMS opted in), 3778 (SMS not opted in), and 3779
@@ -158,7 +162,7 @@ The active production capture workflow is `dxJ056XtK2eqmPSJ`; it already uses du
 - The Worker keeps `processing_started_at` unchanged while a delivery claim is owned. Every status write during delivery filters on that timestamp and requires a returned row; a zero-row update means ownership was lost and the webhook must not be sent.
 - The Worker reserves each POST by incrementing `retry_count` with the claim-owner guard before sending. A restart consumes that reservation, so it cannot reset the retry budget.
 - Migration 0006 adds `terminal_failure`; automatic claim functions skip terminal HTTP/configuration failures while recoverable queued failures remain eligible until their retry time or budget ceiling.
-- Before every webhook POST, recovery checks `n8n_processed_leads`. Completed rows reconcile the website lead to `completed`; fresh unfinished claims remain `processing`; stale unfinished claims may be retried through the production workflow's atomic claim RPC; lookup failure stops delivery. A missing row allows a POST.
+- Before every webhook POST, recovery checks `n8n_processed_leads`. Completed rows reconcile the website lead to `completed`; fresh unfinished claims remain `processing`; stale unfinished claims remain awaiting reconciliation without another automatic POST; investigate and resolve them explicitly. Lookup failure stops delivery. A missing row allows a POST.
 - The recovery handler also leases stale acknowledged leads and rows whose durable ledger is already complete, including terminal website failures, so completion can be reconciled without another POST. Migration 0006 supplies these claims and guards every claimable state against completed-ledger reposts.
 - Production workflow `dxJ056XtK2eqmPSJ` already uses `claim_n8n_execution`, verifies and stores completion, and responds only after persistence succeeds. Staging workflow `UE9qAPvs6uNy6dZs` now follows the same durable capture-only protocol; both consent paths and the duplicate response were verified in manual replays.
 - Consent payload keys are unchanged (`marketing_consent`/`emailMarketingConsent`, `sms_consent`/`smsConsent`, `consent_version`/`consentVersion`, `consent_text`/`consentWording`, timestamp aliases). The new consent version records both email and SMS checkbox wording and checked state in `consent_text`; update any n8n consent audit parser to retain that full text. SMS remains optional and unchecked by default.

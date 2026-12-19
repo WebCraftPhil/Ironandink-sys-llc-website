@@ -54,9 +54,9 @@ describe("atomic delivery claims", () => {
   });
 });
 
-describe("migration 0006 claim guards", () => {
+describe("migration 0008 claim guards", () => {
   it("excludes completed downstream ledger rows from every normal claim path", () => {
-    const sql = readFileSync("supabase/migrations/0006_claim_acknowledged_leads_for_reconciliation.sql", "utf8");
+    const sql = readFileSync("supabase/migrations/0008_preserve_downstream_claims_and_reconciliation.sql", "utf8");
     const deliveryFunction = sql
       .split("create or replace function public.claim_lead_for_delivery")[1]
       .split("create or replace function public.claim_due_leads")[0];
@@ -88,8 +88,8 @@ describe("migration 0006 claim guards", () => {
   });
 
   it("leases completed ledger rows regardless of website status for reconciliation", () => {
-    const sql = readFileSync("supabase/migrations/0006_claim_acknowledged_leads_for_reconciliation.sql", "utf8");
-    const ackClaim = sql.split("create or replace function public.claim_acknowledged_leads_for_reconciliation")[1];
+    const sql = readFileSync("supabase/migrations/0008_preserve_downstream_claims_and_reconciliation.sql", "utf8");
+    const ackClaim = sql.split("create or replace function public.claim_acknowledged_leads_for_reconciliation")[1].split("CREATE OR REPLACE FUNCTION public.claim_n8n_execution")[0];
     expect(ackClaim).toMatch(/status in \('pending', 'failed'\)/);
     expect(ackClaim).toMatch(/n\.completed_at is not null/i);
     expect(ackClaim).toMatch(/n\.claimed_at < now\(\) - make_interval/i);
