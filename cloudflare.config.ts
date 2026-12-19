@@ -7,6 +7,8 @@ export default defineConfig({
     name: isProduction ? "iron-and-ink-website" : "iron-and-ink-website-staging",
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-12-16",
+    workersDev: !isProduction,
+    previewUrls: !isProduction,
     observability: {
       enabled: true,
       traces: {
