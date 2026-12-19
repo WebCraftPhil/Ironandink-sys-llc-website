@@ -234,6 +234,139 @@ describe("POST /api/lead", () => {
     expect(patches.at(-1)?.status).toBe("processing");
   });
 
+  it("rejects a duplicate submission_id whose contact details differ from the stored lead", async () => {
+    let n8nCalls = 0;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+
+      if (url.includes("turnstile")) {
+        return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
+      }
+      if (url.includes("/rest/v1/leads") && method === "POST") {
+        return Response.json([]);
+      }
+      if (url.includes("/rest/v1/leads") && method === "GET") {
+        return Response.json([
+          {
+            id: "lead-row-1",
+            submission_id: "22222222-2222-4222-8222-222222222222",
+            status: "completed",
+            source_page: "home",
+            first_name: "Alex",
+            last_name: "Rivera",
+            email: "alex@granitehvac.com",
+            phone: "(603) 555-0148",
+            company: "Granite HVAC",
+            trade_or_industry: null,
+            monthly_missed_calls: null,
+            message: null,
+            audit_score: null,
+            audit_breakdown: null,
+            marketing_consent: true,
+            sms_consent: true,
+          },
+        ]);
+      }
+      if (url.includes("n8n.example.com")) {
+        n8nCalls += 1;
+        return Response.json({ ok: true });
+      }
+      throw new Error(`Unexpected fetch: ${method} ${url}`);
+    };
+
+    const res = await handleLeadPost(
+      makeRequest(makePayload({ email: "changed@granitehvac.com" })),
+      {
+        env: TEST_ENV,
+        rateLimiter: new SlidingWindowRateLimiter({ limit: 5, windowMs: 60_000 }),
+        fetchImpl: mockFetch,
+      },
+    );
+
+    expect(res.status).toBe(409);
+    const json = (await res.json()) as { ok: boolean; error: string };
+    expect(json.ok).toBe(false);
+    expect(json.error).toContain("submission ID");
+    expect(n8nCalls).toBe(0);
+  });
+
+  it("allows idempotent duplicate retries when stored JSON fields have different key order", async () => {
+    const existing = {
+      id: "lead-row-1",
+      submission_id: "22222222-2222-4222-8222-222222222222",
+      status: "completed",
+      source_page: "home",
+      first_name: "Alex",
+      last_name: "Rivera",
+      email: "alex@granitehvac.com",
+      phone: "(603) 555-0148",
+      company: "Granite HVAC",
+      trade_or_industry: null,
+      monthly_missed_calls: null,
+      message: null,
+      audit_score: 72,
+      audit_breakdown: [
+        { finding: "Missed calls", maxScore: 25, score: 18, areaTitle: "Intake", areaId: "intake" },
+      ],
+      marketing_consent: true,
+      sms_consent: true,
+    };
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+      if (url.includes("turnstile")) {
+        return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
+      }
+      if (url.includes("/rest/v1/leads") && method === "POST") return Response.json([]);
+      if (url.includes("/rest/v1/leads") && method === "GET") return Response.json([existing]);
+      throw new Error(`Unexpected fetch: ${method} ${url}`);
+    };
+
+    const res = await handleLeadPost(
+      makeRequest(
+        makePayload({
+          audit_score: 72,
+          audit_breakdown: [
+            {
+              areaId: "intake",
+              areaTitle: "Intake",
+              score: 18,
+              maxScore: 25,
+              finding: "Missed calls",
+            },
+          ],
+        }),
+      ),
+      {
+        env: TEST_ENV,
+        rateLimiter: new SlidingWindowRateLimiter({ limit: 5, windowMs: 60_000 }),
+        fetchImpl: mockFetch,
+      },
+    );
+
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { duplicate?: boolean };
+    expect(json.duplicate).toBe(true);
+  });
+
+  it("treats an empty NODE_ENV as production for Turnstile secret validation", async () => {
+    let fetchCalls = 0;
+
+    const res = await handleLeadPost(makeRequest(makePayload()), {
+      env: { ...TEST_ENV, NODE_ENV: "", TURNSTILE_SECRET: CLOUDFLARE_TEST_SECRET },
+      rateLimiter: new SlidingWindowRateLimiter({ limit: 5, windowMs: 60_000 }),
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return Response.json({ success: true, hostname: "example.com" });
+      },
+    });
+
+    expect(res.status).toBe(403);
+    expect(fetchCalls).toBe(0);
+  });
+
   it("handles Supabase network exceptions explicitly without throwing", async () => {
     const mockFetch: typeof fetch = async (input) => {
       const url = typeof input === "string" ? input : input.toString();

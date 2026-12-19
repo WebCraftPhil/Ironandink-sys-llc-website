@@ -14,6 +14,7 @@ import {
   claimLeadForDelivery,
   findLeadBySubmissionId,
   insertLeadIdempotent,
+  type LeadRecordInsert,
   type SupabaseConfig,
   updateLeadStatus,
 } from "@/lib/supabase";
@@ -45,6 +46,56 @@ const ACTION_BY_SOURCE: Record<string, string> = {
 };
 
 const MAX_BODY_BYTES = 16 * 1024;
+
+const DUPLICATE_COMPARE_FIELDS = [
+  "source_page",
+  "first_name",
+  "last_name",
+  "email",
+  "phone",
+  "company",
+  "trade_or_industry",
+  "monthly_missed_calls",
+  "message",
+  "audit_score",
+  "audit_breakdown",
+  "marketing_consent",
+  "sms_consent",
+] as const;
+
+function canonicalizeComparableValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeComparableValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, nested]) => [key, canonicalizeComparableValue(nested)]),
+    );
+  }
+  return value;
+}
+
+function normalizeComparableValue(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "object") return JSON.stringify(canonicalizeComparableValue(value));
+  return String(value);
+}
+
+function hasConflictingDuplicatePayload(
+  existing: Record<string, unknown>,
+  submitted: Record<string, unknown>,
+): boolean {
+  for (const field of DUPLICATE_COMPARE_FIELDS) {
+    if (!(field in existing)) continue;
+    if (
+      normalizeComparableValue(existing[field]) !==
+      normalizeComparableValue(submitted[field])
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 async function readJsonBodyWithLimit(req: Request, maxBytes: number): Promise<unknown> {
   const contentLength = req.headers.get("content-length");
@@ -237,6 +288,8 @@ export async function handleLeadPost(
     );
   }
 
+  const resolvedNodeEnv = env.NODE_ENV ?? "";
+  const isProduction = resolvedNodeEnv !== "development" && resolvedNodeEnv !== "test";
   const expectedHostnames = parseAllowedHostnames(env.TURNSTILE_HOSTNAMES);
   const turnstile = await verifyTurnstileToken({
     token: leadInput.turnstile_token,
@@ -244,7 +297,7 @@ export async function handleLeadPost(
     expectedHostnames,
     expectedAction,
     remoteIp: clientIp,
-    isProduction: env.NODE_ENV === "production",
+    isProduction,
     fetchImpl,
   });
 
@@ -282,7 +335,7 @@ export async function handleLeadPost(
     `Form notice: ${CONSENT_TEXT}`,
   ].join(" | ");
 
-  const insertResult = await insertLeadIdempotent(supabaseConfig, {
+  const leadRecord: LeadRecordInsert = {
     submission_id: leadInput.submission_id,
     source_page: leadInput.source_page,
     status: "pending",
@@ -307,7 +360,9 @@ export async function handleLeadPost(
     utm_source: leadInput.utm_source,
     utm_medium: leadInput.utm_medium,
     utm_campaign: leadInput.utm_campaign,
-  });
+  };
+
+  const insertResult = await insertLeadIdempotent(supabaseConfig, leadRecord);
 
   if (!insertResult.ok) {
     console.error(
@@ -323,6 +378,30 @@ export async function handleLeadPost(
         error: `We could not save your request right now. Please call ${BRAND.phoneDisplay}.`,
       },
       { status: 503 },
+    );
+  }
+
+  if (
+    insertResult.duplicate &&
+    insertResult.lead &&
+    hasConflictingDuplicatePayload(
+      insertResult.lead as unknown as Record<string, unknown>,
+      leadRecord as unknown as Record<string, unknown>,
+    )
+  ) {
+    console.error(
+      JSON.stringify({
+        event: "supabase_duplicate_payload_conflict",
+        submission_id: leadInput.submission_id,
+      }),
+    );
+    return Response.json(
+      {
+        ok: false,
+        error:
+          "A request with this submission ID was already received with different details. Please submit again.",
+      },
+      { status: 409 },
     );
   }
 

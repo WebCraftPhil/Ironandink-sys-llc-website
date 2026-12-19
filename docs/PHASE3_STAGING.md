@@ -41,18 +41,50 @@ Configure **staging** build-time vars and Worker secrets:
 - **Turnstile:** Create a dedicated staging Turnstile widget covering only your `*.workers.dev` staging hostname. Never use the public dummy `1x0000...` key in deployed environments.
 - **Dedicated `CRON_SECRET`:** Generate a distinct `CRON_SECRET` separate from `N8N_WEBHOOK_SECRET` (`/api/lead/retry` requires `CRON_SECRET` and does not fall back to `N8N_WEBHOOK_SECRET`).
 
+For a **new Worker's first deployment**, bootstrap all required secrets with the
+initial Worker version instead of deploying an unprovisioned Worker and attaching
+secrets afterward. Put the staging values in the gitignored `.dev.vars.staging`
+(dotenv format) with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+`N8N_WEBHOOK_URL`, `N8N_WEBHOOK_AUTH_HEADER`, `N8N_WEBHOOK_SECRET`,
+`CRON_SECRET`, `TURNSTILE_SECRET`, and `TURNSTILE_HOSTNAMES`, then run the
+bootstrap flow (it builds the Worker selected by `CLOUDFLARE_ENV=staging` and
+uploads the secrets atomically with that version):
+
+```bash
+# First deployment of a new staging Worker: build + provision all secrets together
+pnpm run bootstrap:staging
+```
+
+For regular redeployments after the Worker already has its secrets bound (or to
+rotate individual secrets), use the normal deploy flow and update bindings as
+needed:
+
 ```bash
 # Deploy staging Worker (uses iron-and-ink-website-staging)
 pnpm run deploy:staging
 
-# Bind server-only secrets to iron-and-ink-website-staging
+# Bind or rotate server-only secrets on iron-and-ink-website-staging
 npx cf workers secrets update SUPABASE_URL --worker iron-and-ink-website-staging
 npx cf workers secrets update SUPABASE_SERVICE_ROLE_KEY --worker iron-and-ink-website-staging
 npx cf workers secrets update N8N_WEBHOOK_URL --worker iron-and-ink-website-staging
+npx cf workers secrets update N8N_WEBHOOK_AUTH_HEADER --worker iron-and-ink-website-staging
 npx cf workers secrets update N8N_WEBHOOK_SECRET --worker iron-and-ink-website-staging
 npx cf workers secrets update CRON_SECRET --worker iron-and-ink-website-staging
 npx cf workers secrets update TURNSTILE_SECRET --worker iron-and-ink-website-staging
 npx cf workers secrets update TURNSTILE_HOSTNAMES --worker iron-and-ink-website-staging
+```
+
+**Production first deployment:** use the same bootstrap pattern with the
+production Worker selected by `CLOUDFLARE_ENV=production` and a gitignored
+`.dev.vars.production` containing the production values for all required secrets
+listed above:
+
+```bash
+# First deployment of the production Worker: build + provision all secrets together
+pnpm run bootstrap:prod
+
+# Regular production redeployments after secrets are bound
+pnpm run deploy:prod
 ```
 
 ---

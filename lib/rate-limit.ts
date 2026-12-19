@@ -88,6 +88,11 @@ export class CloudflareRateLimiter implements RateLimiter {
   }
 }
 
+// Outage policy: Supabase is the shared production quota. When the RPC is
+// unavailable (network error, HTTP error, redirect, or empty response), each
+// Worker isolate enforces a local per-isolate sliding-window fallback instead
+// of failing open; the lead route also applies an independent ingress guard.
+// These local fallback quotas are not shared across isolates.
 export class SupabaseRateLimiter implements RateLimiter {
   private readonly url: string;
   private readonly serviceRoleKey: string;

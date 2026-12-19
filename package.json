@@ -33,6 +33,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "deploy:staging": "CLOUDFLARE_ENV=staging vinext-cloudflare deploy",
-    "deploy:prod": "CLOUDFLARE_ENV=production vinext-cloudflare deploy"
+    "deploy:prod": "CLOUDFLARE_ENV=production vinext-cloudflare deploy",
+    "bootstrap:staging": "CLOUDFLARE_ENV=staging cf deploy --secrets-file .dev.vars.staging --worker iron-and-ink-website-staging",
+    "bootstrap:prod": "CLOUDFLARE_ENV=production cf deploy --secrets-file .dev.vars.production --worker iron-and-ink-website"
   }
 }

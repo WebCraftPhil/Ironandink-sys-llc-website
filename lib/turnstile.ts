@@ -35,7 +35,7 @@ export async function verifyTurnstileToken({
   expectedHostnames,
   expectedAction,
   remoteIp,
-  isProduction = process.env.NODE_ENV === "production",
+  isProduction = process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test",
   fetchImpl = fetch,
 }: TurnstileVerifyParams): Promise<TurnstileVerifyResult> {
   if (!token || token.length > 2048 || !secret || expectedHostnames.size === 0) {

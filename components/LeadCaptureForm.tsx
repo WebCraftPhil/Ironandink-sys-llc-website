@@ -194,7 +194,13 @@ export function LeadCaptureForm({
       };
 
       if (!res.ok || data.ok !== true) {
-        retryFingerprint.current = fingerprint;
+        if (res.status === 409) {
+          // This submission_id already belongs to a different payload; retry with a fresh ID.
+          retryFingerprint.current = null;
+          setSubmissionId(createSubmissionId());
+        } else {
+          retryFingerprint.current = fingerprint;
+        }
         setFieldErrors(data.fieldErrors ?? {});
         setErrorMessage(
           data.error ||
