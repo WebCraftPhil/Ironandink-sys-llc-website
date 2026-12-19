@@ -63,7 +63,7 @@ export function SiteHeader() {
           </a>
           <Link
             href="/demo/"
-            className="rounded-lg bg-[var(--blue)] px-4 py-2 text-sm font-semibold text-[var(--white)] shadow-sm transition hover:bg-[var(--blue2)]"
+            className="rounded-lg bg-[var(--blue2)] px-4 py-2 text-sm font-semibold text-[var(--white)] shadow-sm transition hover:bg-[var(--blue-hover)]"
           >
             Book 20-Min Demo
           </Link>
@@ -104,7 +104,7 @@ export function SiteHeader() {
               <Link
                 href="/demo/"
                 onClick={() => setMenuOpen(false)}
-                className="rounded-lg bg-[var(--blue)] px-4 py-2.5 text-center text-sm font-semibold text-[var(--white)]"
+                className="rounded-lg bg-[var(--blue2)] px-4 py-2.5 text-center text-sm font-semibold text-[var(--white)]"
               >
                 Book 20-Min Demo
               </Link>

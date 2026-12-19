@@ -8,7 +8,7 @@ This runbook prepares an isolated staging deployment of the **Iron & Ink Systems
 
 Use a **dedicated staging Supabase project** (separate `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`) to guarantee complete database isolation from production.
 
-Apply all three migrations in order:
+Apply canonical migrations 0001–0007 in order. The first three establish the schema:
 
 1. [`supabase/migrations/0001_create_leads_table.sql`](../supabase/migrations/0001_create_leads_table.sql)
    - Creates `public.leads` with `submission_id` uniqueness, status check (`pending`, `processing`, `completed`, `failed`), consent audit fields, and RLS locked to `service_role`.
@@ -29,6 +29,12 @@ Verify in Supabase SQL Editor that `public.leads`, `public.rate_limits`, and `pu
 - **Production (`CLOUDFLARE_ENV=production`):** `iron-and-ink-website` (`pnpm run deploy:prod`)
 
 Local `.dev.vars` and `.dev.vars.*` files are gitignored. Never commit secrets or paste them into chat.
+
+Read-only Cloudflare state checked 2026-12-18: the staging Worker has a deployed
+version and its `workers.dev` endpoint is enabled. The production Worker has a
+deployed version at 100% but its `workers.dev` endpoint is disabled. This PR did
+not deploy either Worker, and this control-plane check does not identify which
+source commit is deployed.
 
 Configure **staging** build-time vars and Worker secrets:
 - **GA4:** Leave `NEXT_PUBLIC_GA4_ID` **unset** in staging (or set to a dedicated GA4 test property). Production GA4 (`G-QLW5MJWZ59`) is never loaded unless explicitly configured.
@@ -53,21 +59,50 @@ npx cf workers secrets update TURNSTILE_HOSTNAMES --worker iron-and-ink-website-
 
 ## 3. Isolated n8n Staging Workflows & Durable Deduplication
 
-Two isolated workflows exist in n8n (currently **inactive**):
+**Current state verified 2026-12-18:** staging migration history is 0001–0007;
+production remains 0001–0005. Production capture workflow `dxJ056XtK2eqmPSJ`
+is active and uses durable database claims and verified completion. The legacy
+workflow `3ZajO8nidrRkRyOm` remains inactive. Staging capture workflow
+`UE9qAPvs6uNy6dZs` is active on version
+`df3ba806-9347-4a3d-afb4-4eea38fc6ba3` and now uses the same capture-only
+durable claim and completion protocol, against the separate staging database.
+The staging recovery scheduler remains inactive.
+
+Migration review: the redundant `0004_prevent_acknowledged_lead_reclaim.sql`
+was never applied in either database and was removed locally on 2026-12-19
+with approval because `0005_no_repost_acknowledged_leads.sql` supersedes it.
+The canonical applied `0004_fix_function_search_paths.sql` is retained.
+
+Staging has received 0005, 0006 (reconciliation lease and terminal failures),
+and 0007 (aligns the three-argument claim RPC with production and disables
+the legacy two-argument overload). Production still needs 0006 and review of
+0007 before deploying the updated Worker; do not reapply existing migrations
+or change production without approval.
+
+Manual staging workflow tests replayed the two previously submitted synthetic
+leads: execution 3777 (SMS opted in), 3778 (SMS not opted in), and 3779
+(duplicate of 3777). Both consent records verified and both ledger rows
+completed. The duplicate returned the original completion without a second
+write. A rollback-only SQL test verified active-claim exclusion, stale
+takeover and completed-claim exclusion. The new staging workflow was then
+published. The manual replay validates n8n and Supabase, not the newly built
+Worker or public webhook authentication; retest those after staging deploy.
+
+Two staging workflows exist in n8n:
 
 1. **`Iron & Ink Systems - Lead Capture (Staging Test)`** (`UE9qAPvs6uNy6dZs`)
    - Path: `POST /webhook/iron-ink-lead-capture-staging`
-   - **Credential Replacement Required:** Replace the auto-assigned `Pexels` placeholder credential on `Webhook - Staging Lead Capture` with a dedicated `httpHeaderAuth` credential (`Header Name: X-IronInk-Webhook-Secret`, `Value: <N8N_WEBHOOK_SECRET>`).
-   - Returns `{ ok: true, completed: true, status: "completed", staging: true, submissionId, executionId }` with zero HubSpot, email, or SMS side effects.
+   - Verify a dedicated `httpHeaderAuth` credential is attached to `Webhook - Staging Lead Capture` (`Header Name: X-IronInk-Webhook-Secret`, `Value: <N8N_WEBHOOK_SECRET>`). The read-only workflow view confirms header authentication is required but does not expose a credential value.
+   - Active; verifies persisted consent, atomically claims and writes completion to `n8n_processed_leads`, and returns completion only after verification. It has zero HubSpot, email, or SMS side effects.
 
 2. **`Iron & Ink Systems - Lead Recovery Scheduler (Staging)`** (`MGq7d97X7yYrDbov`)
    - Runs every 5 minutes and sends `POST` to your deployed `https://iron-and-ink-website-staging.<subdomain>.workers.dev/api/lead/retry`.
    - Attach a dedicated `httpHeaderAuth` credential (`Header Name: Authorization`, `Value: Bearer <CRON_SECRET>`) and set Error Workflow to `Iron & Ink - Central Error Handler` (`Wd4xfEPDpOAlwNC1`).
 
-**Activation order (before Section 4 happy-path checks):** after credentials are configured, activate **only** these two isolated staging workflows (`UE9qAPvs6uNy6dZs`, `MGq7d97X7yYrDbov`) so the staging capture webhook and recovery scheduler are available. Do **not** activate the production workflow `3ZajO8nidrRkRyOm` in staging.
+**Activation state:** the staging capture workflow (`UE9qAPvs6uNy6dZs`) is active. The staging recovery scheduler (`MGq7d97X7yYrDbov`) is inactive. The legacy production workflow (`3ZajO8nidrRkRyOm`) is intentionally inactive; do not activate it.
 
-### Pre-Production Requirement: Durable Atomic n8n Deduplication
-Before enabling `Iron & Ink Systems - Website Lead Capture & Follow-Up` (`3ZajO8nidrRkRyOm`) for production communications:
+### Legacy Workflow Note
+The active production capture workflow is `dxJ056XtK2eqmPSJ`; it already uses durable atomic claims and verified completion. The following historical checklist describes the inactive legacy workflow `3ZajO8nidrRkRyOm` only and is not a prerequisite for production capture:
 1. Replace `$getWorkflowStaticData('global')` in `Check Duplicate Submission` with an HTTP Request node calling Supabase `POST /rest/v1/rpc/claim_n8n_execution` (`{ "p_submission_id": "<submission_id>", "p_execution_id": "{{ $execution.id }}", "p_stale_after_seconds": 120 }`) using a `service_role` credential.
 2. Only proceed with HubSpot/email mutations when `claimed === true`. If `claimed === false` and `completed_at` is null, treat it as an active/unfinished duplicate execution (do not re-run side effects); only suppress as a duplicate when `completed_at` is present (or after verifying the original completed).
 3. Verify workflow timeout/cancellation and downstream concurrency controls before relying on stale takeover. `claim_n8n_execution` can allow a stale takeover after `p_stale_after_seconds` for an unfinished claim; if a prior execution can still be running or retrying after that floor, takeover can overlap CRM/email mutations. In that case, prevent takeover (use a stale window longer than the maximum execution/cancellation window, or disable takeover) until the prior execution is terminated, and/or ensure downstream controls make duplicate mutations impossible.
@@ -83,5 +118,16 @@ Before enabling `Iron & Ink Systems - Website Lead Capture & Follow-Up` (`3ZajO8
 1. **Smoke & GA4 Isolation:** Load `/`, `/demo/`, `/pricing/`, `/lead-leak-audit/`, `/privacy/`, `/terms/`, `/cookies/` on staging. Confirm zero console errors and verify no GA4 requests fire unless a dedicated test property is configured and accepted.
 2. **Validation & Security:** Submit `companyFax` filled (`400`), non-boolean consent (`400`), invalid Turnstile token (`403`), and unauthorized `POST /api/lead/retry` (`401`).
 3. **Happy Path & Idempotency:** Submit a valid lead -> confirm `public.leads` row transitions to `completed` with `n8n_execution_id`; replay same `submission_id` -> `200 { ok: true, duplicate: true }` without re-calling n8n.
-4. **Durable Recovery & Ceiling:** Temporarily deactivate `UE9qAPvs6uNy6dZs`, submit a lead -> verify `status = 'failed'`, `retry_count = 3`, and future `next_retry_at`. Re-enable `UE9qAPvs6uNy6dZs`, invoke `POST /api/lead/retry` with `Authorization: Bearer <CRON_SECRET>`, and confirm transition to `completed`.
+4. **Durable Recovery & Ceiling:** Temporarily make the isolated staging webhook return a retryable failure and submit a lead. Verify each POST attempt has a durable reservation in `retry_count` before it begins, `next_retry_at` is populated only while budget remains, and exhaustion is terminal (`failed`, no `next_retry_at`). Restore the staging webhook and call `/api/lead/retry` with `Authorization: Bearer <CRON_SECRET>`; verify each lead is claimed immediately before its own delivery.
 5. **Rate Limit Test:** Send >8 requests in 10 minutes from one IP and verify `429` with `Retry-After`.
+
+### Durable delivery and consent compatibility contract
+
+- The Worker keeps `processing_started_at` unchanged while a delivery claim is owned. Every status write during delivery filters on that timestamp and requires a returned row; a zero-row update means ownership was lost and the webhook must not be sent.
+- The Worker reserves each POST by incrementing `retry_count` with the claim-owner guard before sending. A restart consumes that reservation, so it cannot reset the retry budget.
+- Migration 0006 adds `terminal_failure`; automatic claim functions skip terminal HTTP/configuration failures while recoverable queued failures remain eligible until their retry time or budget ceiling.
+- Before every webhook POST, recovery checks `n8n_processed_leads`. Completed rows reconcile the website lead to `completed`; fresh unfinished claims remain `processing`; stale unfinished claims may be retried through the production workflow's atomic claim RPC; lookup failure stops delivery. A missing row allows a POST.
+- The recovery handler also leases stale acknowledged leads and rows whose durable ledger is already complete, including terminal website failures, so completion can be reconciled without another POST. Migration 0006 supplies these claims and guards every claimable state against completed-ledger reposts.
+- Production workflow `dxJ056XtK2eqmPSJ` already uses `claim_n8n_execution`, verifies and stores completion, and responds only after persistence succeeds. Staging workflow `UE9qAPvs6uNy6dZs` now follows the same durable capture-only protocol; both consent paths and the duplicate response were verified in manual replays.
+- Consent payload keys are unchanged (`marketing_consent`/`emailMarketingConsent`, `sms_consent`/`smsConsent`, `consent_version`/`consentVersion`, `consent_text`/`consentWording`, timestamp aliases). The new consent version records both email and SMS checkbox wording and checked state in `consent_text`; update any n8n consent audit parser to retain that full text. SMS remains optional and unchecked by default.
+- A webhook 2xx without explicit completion remains `processing`; do not infer downstream completion from transport acknowledgment alone.

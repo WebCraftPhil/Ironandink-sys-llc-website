@@ -187,6 +187,13 @@ export const leadRateLimiter = new SlidingWindowRateLimiter({
   windowMs: 10 * 60 * 1000,
 });
 
+// Independent ingress guard: its hits must not be charged again to the shared
+// limiter's in-memory fallback when Supabase is unavailable.
+export const leadIngressRateLimiter = new SlidingWindowRateLimiter({
+  limit: 8,
+  windowMs: 10 * 60 * 1000,
+});
+
 function isProbablyIp(value: string): boolean {
   // Basic sanity check (IPv4/IPv6-ish). Avoid using arbitrary header values as keys.
   return /^[a-fA-F0-9:.]{3,64}$/.test(value);

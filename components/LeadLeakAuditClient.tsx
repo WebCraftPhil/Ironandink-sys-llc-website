@@ -276,7 +276,7 @@ export function LeadLeakAuditClient() {
                             [area.id]: idx,
                           }))
                         }
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--blue)]"
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--blue2)]"
                       />
                       <span className="leading-snug">{opt.label}</span>
                     </label>

@@ -39,7 +39,7 @@ export default function PricingPage() {
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="font-display text-2xl font-bold uppercase">{tier.name}</h2>
                   {tier.highlighted ? (
-                    <span className="rounded-full bg-[var(--blue)] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
+                    <span className="rounded-full bg-[var(--blue2)] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
                       Most Popular
                     </span>
                   ) : null}
@@ -84,7 +84,7 @@ export default function PricingPage() {
                   href="/demo/"
                   className={`inline-flex w-full items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold transition ${
                     tier.highlighted
-                      ? "bg-[var(--blue)] text-white hover:bg-[var(--blue2)]"
+                      ? "bg-[var(--blue2)] text-white hover:bg-[var(--blue-hover)]"
                       : "bg-[var(--ink)] text-white hover:bg-[var(--navy)]"
                   }`}
                 >

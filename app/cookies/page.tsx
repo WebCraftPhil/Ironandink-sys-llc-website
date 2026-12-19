@@ -48,7 +48,7 @@ export default function CookiesPage() {
           <button
             type="button"
             onClick={() => window.dispatchEvent(new Event("ironink:open-cookie-settings"))}
-            className="rounded-lg bg-[var(--blue)] px-5 py-2.5 text-sm font-semibold text-[var(--white)] transition hover:bg-[var(--blue2)]"
+            className="rounded-lg bg-[var(--blue2)] px-5 py-2.5 text-sm font-semibold text-[var(--white)] transition hover:bg-[var(--blue-hover)]"
           >
             Open Cookie Settings
           </button>

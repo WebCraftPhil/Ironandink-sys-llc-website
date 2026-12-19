@@ -9,6 +9,7 @@ export interface ForwardToN8nOptions {
   baseDelayMs?: number;
   fetchImpl?: typeof fetch;
   sleepImpl?: (ms: number) => Promise<void>;
+  onBeforePost?: (attemptNumber: number) => Promise<ForwardResult | null>;
   onAttempt?: (attempt: {
     attemptNumber: number;
     timestamp: string;
@@ -17,6 +18,7 @@ export interface ForwardToN8nOptions {
     executionId?: string;
     nextRetryAt?: string;
     error?: string;
+    retryable?: boolean;
   }) => Promise<{ ok: boolean; error?: string } | void>;
 }
 
@@ -28,6 +30,7 @@ export interface ForwardResult {
   executionId?: string;
   statusUpdateFailed?: boolean;
   error?: string;
+  retryable?: boolean;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -72,6 +75,7 @@ export async function forwardLeadToN8n({
   baseDelayMs = 400,
   fetchImpl = fetch,
   sleepImpl = defaultSleep,
+  onBeforePost,
   onAttempt,
 }: ForwardToN8nOptions): Promise<ForwardResult> {
   let lastError: string | undefined;
@@ -100,6 +104,8 @@ export async function forwardLeadToN8n({
   }
 
   if (remainingBudget === 0) {
+    const reconciled = await onBeforePost?.(0);
+    if (reconciled) return reconciled;
     const ceilingError = `Retry ceiling reached (${currentRetries}/${maxRetries})`;
     await reportAttempt({
       attemptNumber: 0,
@@ -114,6 +120,7 @@ export async function forwardLeadToN8n({
       attempts: 0,
       statusUpdateFailed,
       error: ceilingError,
+      retryable: false,
     };
   }
 
@@ -121,6 +128,9 @@ export async function forwardLeadToN8n({
   let priorDeliveryAcknowledged = false;
 
   for (let attempt = 1; attempt <= effectiveMaxAttempts; attempt += 1) {
+    const beforePost = await onBeforePost?.(attempt);
+    if (beforePost) return beforePost;
+
     const timestamp = new Date().toISOString();
 
     const pre = await (onAttempt
@@ -232,6 +242,7 @@ export async function forwardLeadToN8n({
           httpStatus: lastHttpStatus || undefined,
           statusUpdateFailed,
           error: lastError,
+          retryable: true,
         };
       }
       const rawBody = await response.text().catch(() => "");
@@ -279,6 +290,7 @@ export async function forwardLeadToN8n({
           httpStatus: response.status,
           executionId: ack.executionId,
           statusUpdateFailed,
+          retryable: false,
         };
       }
 
@@ -286,14 +298,14 @@ export async function forwardLeadToN8n({
 
       const retryable = response.status >= 500 || response.status === 408 || response.status === 429;
       if (!retryable) {
-        const totalRetries = currentRetries + attempt;
         await reportAttempt({
           attemptNumber: attempt,
           timestamp: new Date().toISOString(),
           status: "failed",
           httpStatus: lastHttpStatus,
-          nextRetryAt: totalRetries < maxRetries ? computeNextRetryAt(totalRetries) : undefined,
+          nextRetryAt: undefined,
           error: lastError,
+          retryable: false,
         });
         return {
           ok: false,
@@ -302,6 +314,7 @@ export async function forwardLeadToN8n({
           httpStatus: lastHttpStatus,
           statusUpdateFailed,
           error: lastError,
+          retryable: false,
         };
       }
     } catch (err) {
@@ -330,5 +343,6 @@ export async function forwardLeadToN8n({
     httpStatus: lastHttpStatus,
     statusUpdateFailed,
     error: lastError,
+    retryable: true,
   };
 }

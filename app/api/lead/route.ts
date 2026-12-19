@@ -1,10 +1,11 @@
-import { BRAND, CONSENT_TEXT, CONSENT_VERSION, SMS_CONSENT_TEXT } from "@/lib/constants";
+import { BRAND, CONSENT_TEXT, CONSENT_VERSION, EMAIL_MARKETING_CONSENT_TEXT, SMS_CONSENT_TEXT } from "@/lib/constants";
 import { deliverClaimedLead } from "@/lib/lead-delivery";
 import { validateLeadPayload } from "@/lib/lead-schema";
 import {
   type CloudflareRateLimitBinding,
   CloudflareRateLimiter,
   extractClientIp,
+  leadIngressRateLimiter,
   leadRateLimiter,
   type RateLimiter,
   SupabaseRateLimiter,
@@ -192,7 +193,7 @@ export async function handleLeadPost(
     // App-layer ingress quota before any DB-backed rate-limit transaction.
     // This bounds unauthenticated traffic even when the shared limiter uses Supabase.
     if (limiter instanceof SupabaseRateLimiter) {
-      const ingress = leadRateLimiter.checkSync(clientIp);
+      const ingress = leadIngressRateLimiter.checkSync(clientIp);
       if (!ingress.allowed) {
         const retryAfterSec = Math.max(1, Math.ceil((ingress.resetAt - Date.now()) / 1000));
         return Response.json(
@@ -275,9 +276,11 @@ export async function handleLeadPost(
 
   const consentTimestamp = new Date().toISOString();
   // Store the exact consent wording the visitor saw/accepted.
-  const consentText = leadInput.sms_consent
-    ? `SMS checkbox (opted in): ${SMS_CONSENT_TEXT} | Form notice: ${CONSENT_TEXT}`
-    : `SMS checkbox (not checked): ${SMS_CONSENT_TEXT} | Form notice: ${CONSENT_TEXT}`;
+  const consentText = [
+    `Email marketing checkbox (${leadInput.marketing_consent ? "checked" : "not checked"}): ${EMAIL_MARKETING_CONSENT_TEXT}`,
+    `SMS checkbox (${leadInput.sms_consent ? "checked" : "not checked"}): ${SMS_CONSENT_TEXT}`,
+    `Form notice: ${CONSENT_TEXT}`,
+  ].join(" | ");
 
   const insertResult = await insertLeadIdempotent(supabaseConfig, {
     submission_id: leadInput.submission_id,
@@ -323,13 +326,23 @@ export async function handleLeadPost(
     );
   }
 
+  const existingSavedStatus =
+    insertResult.duplicate ? insertResult.lead?.status : undefined;
+
   async function deliverOrQueue(submissionId: string, isDuplicate: boolean): Promise<Response> {
     if (!env.N8N_WEBHOOK_URL || !env.N8N_WEBHOOK_SECRET) {
+      // Missing forwarding configuration is a prerequisite failure. Preserve the
+      // existing delivery state so operators can configure the webhook and recover.
+      if (isDuplicate) {
+        return Response.json({
+          ok: true,
+          duplicate: true,
+          submission_id: submissionId,
+          status: existingSavedStatus ?? "pending",
+        }, { status: 200 });
+      }
       const patchRes = await updateLeadStatus(supabaseConfig, submissionId, {
-        status: "failed",
-        last_attempt_at: new Date().toISOString(),
         last_error: "N8N_WEBHOOK_URL or N8N_WEBHOOK_SECRET is not configured.",
-        next_retry_at: new Date(Date.now() + 60_000).toISOString(),
       });
       if (!patchRes.ok) {
         console.error(
@@ -346,7 +359,7 @@ export async function handleLeadPost(
           ok: true,
           ...(isDuplicate ? { duplicate: true } : {}),
           submission_id: submissionId,
-          status: "pending_delivery",
+        status: "pending_delivery",
         },
         { status: isDuplicate ? 200 : 201 },
       );
@@ -402,7 +415,12 @@ export async function handleLeadPost(
         ...(isDuplicate ? { duplicate: true } : {}),
         submission_id: submissionId,
         status:
-          forwardResult.deliveryState === "failed" ? "queued_retry" : forwardResult.deliveryState,
+          forwardResult.deliveryState === "failed"
+            ? forwardResult.retryable === false ||
+              (claimResult.lead.retry_count ?? 0) + forwardResult.attempts >= (claimResult.lead.max_retries ?? 5)
+              ? "failed"
+              : "queued_retry"
+            : forwardResult.deliveryState,
       },
       { status: isDuplicate ? 200 : 201 },
     );

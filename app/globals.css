@@ -5,6 +5,7 @@
   --navy: #142536;
   --blue: #079bf2;
   --blue2: #006ab7;
+  --blue-hover: #005890;
   --paper: #f6f7f7;
   --white: #ffffff;
   --muted: #5f6973;
@@ -30,13 +31,14 @@
   }
 
   ::selection {
-    background-color: var(--blue);
+    background-color: var(--blue2);
     color: var(--white);
   }
 
   :focus-visible {
-    outline: 2px solid var(--blue);
+    outline: 2px solid var(--blue2);
     outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--white);
   }
 
   h1, h2, h3, .font-display {

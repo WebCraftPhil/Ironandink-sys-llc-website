@@ -88,12 +88,19 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
     fieldErrors.first_name = "First name is required.";
   }
 
-  const email = cleanString(body.email, 160).toLowerCase();
-  if (!EMAIL_REGEX.test(email)) {
+  const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
+  const email = rawEmail.toLowerCase();
+  if (email.length > 254 || !EMAIL_REGEX.test(email)) {
     fieldErrors.email = "Please enter a valid email address.";
   }
 
   const phone = cleanOptionalString(body.phone, 40);
+  if (phone) {
+    const normalized = phone.replace(/[\s().-]/g, "");
+    if (!/^\+?1?[2-9]\d{2}[2-9]\d{6}$/.test(normalized)) {
+      fieldErrors.phone = "Please enter a valid US phone number.";
+    }
+  }
 
   const marketingConsentRaw = body.marketing_consent;
   const smsConsentRaw = body.sms_consent;
@@ -107,8 +114,8 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
   // Omitted consent flags default to false; explicit false is preserved.
   const marketingConsent = marketingConsentRaw === true;
   const smsConsent = smsConsentRaw === true;
-  if (smsConsent && (!phone || phone.replace(/\D/g, "").length < 10)) {
-    fieldErrors.phone = "A valid 10-digit phone number is required when SMS consent is checked.";
+  if (smsConsent && !phone) {
+    fieldErrors.phone = "A valid US phone number is required when SMS consent is checked.";
   }
 
   const turnstileToken = cleanString(body.turnstile_token, 2048);
@@ -118,7 +125,7 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
 
   let auditScore: number | undefined;
   if (body.audit_score !== undefined && body.audit_score !== null) {
-    const parsedScore = Number(body.audit_score);
+    const parsedScore = typeof body.audit_score === "number" ? body.audit_score : Number.NaN;
     if (!Number.isInteger(parsedScore) || parsedScore < 0 || parsedScore > 100) {
       fieldErrors.audit_score = "Audit score must be an integer between 0 and 100.";
     } else {

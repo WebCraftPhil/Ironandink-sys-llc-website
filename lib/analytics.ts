@@ -2,6 +2,72 @@ import { BRAND } from "./constants";
 
 export const CONSENT_STORAGE_KEY = "ironink_cookie_consent_v1";
 
+export interface AnalyticsConsent {
+  essential: true;
+  analytics: boolean;
+  updatedAt: string;
+}
+
+export function parseAnalyticsConsent(raw: string | null): AnalyticsConsent | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Record<string, unknown>;
+    if (
+      value.essential === true &&
+      typeof value.analytics === "boolean" &&
+      typeof value.updatedAt === "string"
+    ) {
+      return {
+        essential: true,
+        analytics: value.analytics,
+        updatedAt: value.updatedAt,
+      };
+    }
+  } catch {
+    // Invalid persisted data is treated as no consent.
+  }
+  return null;
+}
+
+export function parseConsentStorageChange(
+  key: string | null,
+  newValue: string | null,
+): { handled: boolean; consent: AnalyticsConsent | null } {
+  if (key !== CONSENT_STORAGE_KEY && key !== null) return { handled: false, consent: null };
+  return { handled: true, consent: key === null || newValue === null ? null : parseAnalyticsConsent(newValue) };
+}
+
+export function persistAnalyticsConsent(
+  storage: Pick<Storage, "setItem" | "getItem" | "removeItem">,
+  consent: AnalyticsConsent,
+): boolean {
+  try {
+    const serialized = JSON.stringify(consent);
+    storage.setItem(CONSENT_STORAGE_KEY, serialized);
+    if (storage.getItem(CONSENT_STORAGE_KEY) === serialized) return true;
+  } catch {
+    // Continue to remove any older permission after a failed write or read.
+  }
+  try {
+    // Remove any older opt-in that could otherwise be restored on a reload.
+    storage.removeItem(CONSENT_STORAGE_KEY);
+  } catch {
+    // Tracking still remains disabled for this live page.
+  }
+  return false;
+}
+
+export function persistAnalyticsConsentSafely(
+  getStorage: () => Pick<Storage, "setItem" | "getItem" | "removeItem">,
+  consent: AnalyticsConsent,
+): boolean {
+  try {
+    return persistAnalyticsConsent(getStorage(), consent);
+  } catch {
+    return false;
+  }
+}
+
 const PII_KEYS = new Set([
   "email",
   "phone",
@@ -37,10 +103,7 @@ export function sanitizeAnalyticsParams(
 export function hasAnalyticsConsent(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    const raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as { analytics?: unknown };
-    return parsed?.analytics === true;
+    return parseAnalyticsConsent(window.localStorage.getItem(CONSENT_STORAGE_KEY))?.analytics === true;
   } catch {
     return false;
   }

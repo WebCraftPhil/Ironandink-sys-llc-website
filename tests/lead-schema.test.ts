@@ -55,6 +55,17 @@ describe("validateLeadPayload", () => {
     }
   });
 
+  it("rejects numeric strings for audit scores, malformed US phones, and overlong email", () => {
+    for (const payload of [
+      { ...VALID_PAYLOAD, audit_score: "85" },
+      { ...VALID_PAYLOAD, phone: "555-1234", sms_consent: false },
+      { ...VALID_PAYLOAD, email: `${"a".repeat(250)}@example.com` },
+    ]) {
+      const res = validateLeadPayload(payload);
+      expect(res.ok).toBe(false);
+    }
+  });
+
   it("enforces strict boolean validation for supplied marketing_consent and sms_consent", () => {
     for (const invalidVal of ["false", "true", 1, 0, null]) {
       const res = validateLeadPayload({

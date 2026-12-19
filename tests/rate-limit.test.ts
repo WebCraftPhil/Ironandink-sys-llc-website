@@ -2,11 +2,25 @@ import { describe, expect, it } from "vitest";
 import {
   CloudflareRateLimiter,
   extractClientIp,
+  leadIngressRateLimiter,
+  leadRateLimiter,
   SlidingWindowRateLimiter,
   SupabaseRateLimiter,
 } from "@/lib/rate-limit";
 
 describe("Rate limiters", () => {
+  it("keeps ingress and shared-limiter fallback accounting in separate buckets", () => {
+    leadIngressRateLimiter.reset();
+    leadRateLimiter.reset();
+    expect(leadIngressRateLimiter.checkSync("192.0.2.10").allowed).toBe(true);
+    for (let i = 0; i < 8; i += 1) {
+      expect(leadRateLimiter.checkSync("192.0.2.10").allowed).toBe(true);
+    }
+    expect(leadRateLimiter.checkSync("192.0.2.10").allowed).toBe(false);
+    expect(leadIngressRateLimiter.checkSync("192.0.2.10").allowed).toBe(true);
+    leadIngressRateLimiter.reset();
+    leadRateLimiter.reset();
+  });
   it("allows requests up to limit and blocks subsequent ones until window expires", () => {
     const limiter = new SlidingWindowRateLimiter({ limit: 2, windowMs: 1000 });
 

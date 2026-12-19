@@ -115,7 +115,7 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
                 href="/demo/"
-                className="inline-flex items-center gap-2 rounded-lg bg-[var(--blue)] px-6 py-3.5 text-sm font-semibold text-[var(--white)] shadow-md transition hover:bg-[var(--blue2)]"
+                className="inline-flex items-center gap-2 rounded-lg bg-[var(--blue2)] px-6 py-3.5 text-sm font-semibold text-[var(--white)] shadow-md transition hover:bg-[var(--blue-hover)]"
               >
                 Book a 20-Min Demo
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -178,7 +178,7 @@ export default function HomePage() {
                   <p className="mt-1 text-[10px] text-slate-400">Customer replied &middot; 0:48</p>
                 </div>
 
-                <div className="ml-auto max-w-[88%] rounded-2xl rounded-br-sm bg-[var(--blue)] px-4 py-3 text-white shadow">
+                <div className="ml-auto max-w-[88%] rounded-2xl rounded-br-sm bg-[var(--blue2)] px-4 py-3 text-white shadow">
                   <p className="leading-relaxed">
                     Got it — we have 9:00 AM or 1:30 PM open tomorrow. Grab a slot here or reply
                     with your preference: cal.com/...
@@ -284,7 +284,7 @@ export default function HomePage() {
                 </p>
                 <Link
                   href="/demo/"
-                  className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[var(--blue)] px-5 py-2.5 text-sm font-semibold text-[var(--white)] hover:bg-[var(--blue2)]"
+                  className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[var(--blue2)] px-5 py-2.5 text-sm font-semibold text-[var(--white)] hover:bg-[var(--blue-hover)]"
                 >
                   Book Live Demo
                 </Link>
@@ -388,7 +388,7 @@ export default function HomePage() {
                 <dd>
                   <a
                     href={BRAND.phoneHref}
-                    className="font-semibold text-[var(--blue)] tabular-nums hover:underline"
+                    className="font-semibold text-[var(--blue2)] tabular-nums hover:underline"
                   >
                     {BRAND.phoneDisplay}
                   </a>
@@ -399,7 +399,7 @@ export default function HomePage() {
                 <dd>
                   <a
                     href={BRAND.emailHref}
-                    className="font-semibold text-[var(--blue)] hover:underline"
+                    className="font-semibold text-[var(--blue2)] hover:underline"
                   >
                     {BRAND.email}
                   </a>

@@ -1,5 +1,5 @@
 import { deliverClaimedLead } from "@/lib/lead-delivery";
-import { claimDueLeads, type SupabaseConfig } from "@/lib/supabase";
+import { claimAcknowledgedLeadsForReconciliation, claimDueLeads, type SupabaseConfig } from "@/lib/supabase";
 import type { LeadRouteEnv } from "../route";
 
 export interface RetryRouteDeps {
@@ -77,12 +77,35 @@ export async function handleLeadRetryPost(
     fetchImpl,
   };
 
+  const results = [];
+  for (let i = 0; i < 10; i += 1) {
+    const acknowledged = await claimAcknowledgedLeadsForReconciliation(supabaseConfig, 1, 120);
+    if (!acknowledged.ok) {
+      return Response.json({ ok: false, error: acknowledged.error }, { status: 503 });
+    }
+    const lead = acknowledged.leads[0];
+    if (!lead) break;
+    const res = await deliverClaimedLead({
+      supabaseConfig,
+      lead,
+      webhookUrl,
+      authHeader,
+      authSecret: webhookSecret,
+      fetchImpl,
+      sleepImpl: deps.sleepImpl,
+    });
+    results.push({
+      submission_id: lead.submission_id,
+      deliveryState: res.deliveryState,
+      attempts: res.attempts,
+      reconciled: res.deliveryState === "completed",
+      statusUpdateFailed: res.statusUpdateFailed ?? false,
+    });
+  }
   const claimed = await claimDueLeads(supabaseConfig, 1, 120);
   if (!claimed.ok) {
     return Response.json({ ok: false, error: claimed.error }, { status: 503 });
   }
-
-  const results = [];
   for (let i = 0; i < 10; i += 1) {
     const lead = claimed.leads[i];
     if (!lead) break;
@@ -112,7 +135,7 @@ export async function handleLeadRetryPost(
 
   return Response.json({
     ok: true,
-    claimedCount: claimed.leads.length,
+    claimedCount: results.length,
     results,
   });
 }

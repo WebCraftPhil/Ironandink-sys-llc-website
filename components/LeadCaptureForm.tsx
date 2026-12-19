@@ -5,7 +5,7 @@ import Script from "next/script";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { trackConversion } from "@/lib/analytics";
-import { BRAND, CONSENT_TEXT, SMS_CONSENT_TEXT } from "@/lib/constants";
+import { BRAND, CONSENT_TEXT, EMAIL_MARKETING_CONSENT_TEXT, SMS_CONSENT_TEXT } from "@/lib/constants";
 import type { AuditBreakdownItem, LeadSourcePage } from "@/lib/lead-schema";
 
 type TurnstileWidgetId = string;
@@ -83,6 +83,8 @@ export function LeadCaptureForm({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const retryFingerprint = useRef<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
   const sitekey = process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY?.trim() ?? "";
@@ -142,6 +144,13 @@ export function LeadCaptureForm({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMessage(null);
+    setFieldErrors({});
+    const fingerprint = JSON.stringify({ firstName, lastName, email, phone, company, tradeOrIndustry, monthlyMissedCalls, message, marketingConsent, smsConsent });
+    const requestSubmissionId =
+      retryFingerprint.current && retryFingerprint.current !== fingerprint
+        ? createSubmissionId()
+        : submissionId;
+    if (requestSubmissionId !== submissionId) setSubmissionId(requestSubmissionId);
     setSubmitting(true);
     let succeeded = false;
 
@@ -155,7 +164,7 @@ export function LeadCaptureForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          submission_id: submissionId,
+          submission_id: requestSubmissionId,
           source_page: sourcePage,
           first_name: firstName,
           last_name: lastName,
@@ -181,9 +190,12 @@ export function LeadCaptureForm({
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         error?: string;
+        fieldErrors?: Record<string, string>;
       };
 
       if (!res.ok || data.ok !== true) {
+        retryFingerprint.current = fingerprint;
+        setFieldErrors(data.fieldErrors ?? {});
         setErrorMessage(
           data.error ||
             `We could not submit your request. Please try again or call ${BRAND.phoneDisplay}.`,
@@ -199,6 +211,7 @@ export function LeadCaptureForm({
       });
 
       succeeded = true;
+      retryFingerprint.current = null;
       setSubmitted(true);
       // Keep submission_id stable across transient error retries, but rotate after a successful submit.
       setSubmissionId(createSubmissionId());
@@ -213,6 +226,7 @@ export function LeadCaptureForm({
       setMarketingConsent(false);
       setSmsConsent(false);
     } catch {
+      retryFingerprint.current = fingerprint;
       setErrorMessage(
         `Network error while sending your request. Please call ${BRAND.phoneDisplay}.`,
       );
@@ -316,10 +330,13 @@ export function LeadCaptureForm({
               required
               autoComplete="given-name"
               value={firstName}
+              aria-invalid={Boolean(fieldErrors.first_name)}
+              aria-describedby={fieldErrors.first_name ? `first-name-error-${sourcePage}` : undefined}
               onChange={(e) => setFirstName(e.target.value)}
               placeholder="Alex"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]/70 focus:border-[var(--blue)] focus:bg-[var(--white)] focus:outline-none"
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--blue2)] focus:bg-[var(--white)]"
             />
+            {fieldErrors.first_name ? <p id={`first-name-error-${sourcePage}`} className="mt-1 text-xs text-red-700" role="alert">{fieldErrors.first_name}</p> : null}
           </div>
 
           <div>
@@ -337,7 +354,7 @@ export function LeadCaptureForm({
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
               placeholder="Rivera"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]/70 focus:border-[var(--blue)] focus:bg-[var(--white)] focus:outline-none"
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--blue2)] focus:bg-[var(--white)]"
             />
           </div>
         </div>
@@ -357,10 +374,14 @@ export function LeadCaptureForm({
               required
               autoComplete="email"
               value={email}
+              maxLength={254}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? `email-error-${sourcePage}` : undefined}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="alex@granitehvac.com"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]/70 focus:border-[var(--blue)] focus:bg-[var(--white)] focus:outline-none"
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--blue2)] focus:bg-[var(--white)]"
             />
+            {fieldErrors.email ? <p id={`email-error-${sourcePage}`} className="mt-1 text-xs text-red-700" role="alert">{fieldErrors.email}</p> : null}
           </div>
 
           <div>
@@ -376,10 +397,13 @@ export function LeadCaptureForm({
               type="tel"
               autoComplete="tel"
               value={phone}
+              aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? `phone-error-${sourcePage}` : undefined}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="(603) 555-0148"
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]/70 focus:border-[var(--blue)] focus:bg-[var(--white)] focus:outline-none"
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--blue2)] focus:bg-[var(--white)]"
             />
+            {fieldErrors.phone ? <p id={`phone-error-${sourcePage}`} className="mt-1 text-xs text-red-700" role="alert">{fieldErrors.phone}</p> : null}
           </div>
         </div>
 
@@ -400,7 +424,7 @@ export function LeadCaptureForm({
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
                 placeholder="Granite State Plumbing"
-                className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]/70 focus:border-[var(--blue)] focus:bg-[var(--white)] focus:outline-none"
+                className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--blue2)] focus:bg-[var(--white)]"
               />
             </div>
 
@@ -416,7 +440,7 @@ export function LeadCaptureForm({
                 name="trade_or_industry"
                 value={tradeOrIndustry}
                 onChange={(e) => setTradeOrIndustry(e.target.value)}
-                className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:border-[var(--blue)] focus:bg-[var(--white)] focus:outline-none"
+                className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:border-[var(--blue2)] focus:bg-[var(--white)]"
               >
                 <option value="">Select trade...</option>
                 <option value="HVAC / Plumbing / Electrical">HVAC / Plumbing / Electrical</option>
@@ -442,7 +466,7 @@ export function LeadCaptureForm({
               name="monthly_missed_calls"
               value={monthlyMissedCalls}
               onChange={(e) => setMonthlyMissedCalls(e.target.value)}
-              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:border-[var(--blue)] focus:bg-[var(--white)] focus:outline-none"
+              className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:border-[var(--blue2)] focus:bg-[var(--white)]"
             >
               <option value="">Not sure yet</option>
               <option value="1-5 per week">1–5 missed calls / week</option>
@@ -466,7 +490,7 @@ export function LeadCaptureForm({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Missed calls while on jobs, slow quote follow-up, messy spreadsheet tracking..."
-            className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]/70 focus:border-[var(--blue)] focus:bg-[var(--white)] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--blue2)] focus:bg-[var(--white)]"
           />
         </div>
 
@@ -477,7 +501,7 @@ export function LeadCaptureForm({
               name="sms_consent"
               checked={smsConsent}
               onChange={(e) => setSmsConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--line)] accent-[var(--blue)]"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--line)] accent-[var(--blue2)]"
             />
             <span>
               {SMS_CONSENT_TEXT}{" "}
@@ -490,19 +514,20 @@ export function LeadCaptureForm({
               </Link>
             </span>
           </label>
+          {fieldErrors.sms_consent ? <p className="pl-6 text-xs text-red-700" role="alert">{fieldErrors.sms_consent}</p> : null}
 
           <label className="flex cursor-pointer items-start gap-2.5">
             <input
               type="checkbox"
               checked={marketingConsent}
               onChange={(e) => setMarketingConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--line)] accent-[var(--blue)]"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--line)] accent-[var(--blue2)]"
             />
             <span>
-              Keep me updated with occasional product tips and system updates via email
-              (optional).
+                {EMAIL_MARKETING_CONSENT_TEXT}
             </span>
           </label>
+          {fieldErrors.marketing_consent ? <p className="pl-6 text-xs text-red-700" role="alert">{fieldErrors.marketing_consent}</p> : null}
 
           <p className="border-t border-[var(--line)] pt-2 text-[11px] text-[var(--muted)]">
             {CONSENT_TEXT}{" "}
@@ -542,7 +567,7 @@ export function LeadCaptureForm({
         <button
           type="submit"
           disabled={submitting || !turnstileToken}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--blue)] px-5 py-3 text-sm font-semibold text-[var(--white)] shadow-sm transition hover:bg-[var(--blue2)] disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--blue2)] px-5 py-3 text-sm font-semibold text-[var(--white)] shadow-sm transition hover:bg-[var(--blue-hover)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? (
             <>

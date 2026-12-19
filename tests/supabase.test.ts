@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { claimLeadForDelivery, updateLeadStatus } from "@/lib/supabase";
+
+describe("updateLeadStatus claim ownership", () => {
+  it("treats a conditional update affecting zero rows as lost ownership", async () => {
+    let requestUrl = "";
+    const result = await updateLeadStatus(
+      {
+        url: "https://example.supabase.co",
+        serviceRoleKey: "test-key",
+        fetchImpl: (async (input, init) => {
+          requestUrl = String(input);
+          expect(new Headers(init?.headers).get("Prefer")).toBe("return=representation");
+          return Response.json([]);
+        }) as typeof fetch,
+      },
+      "11111111-1111-4111-8111-111111111111",
+      { status: "processing" },
+      { processingStartedAt: "2026-12-18T12:00:00.000Z" },
+    );
+    expect(requestUrl).toContain("processing_started_at=eq.");
+    expect(result).toEqual({
+      ok: false,
+      error: "Lead claim ownership was lost before status update.",
+    });
+  });
+});
+
+describe("atomic delivery claims", () => {
+  it("allows only one concurrent request to own the lead", async () => {
+    let claimed = false;
+    const fetchImpl: typeof fetch = async () => {
+      if (claimed) return Response.json([]);
+      claimed = true;
+      return Response.json([{
+        id: "lead-row",
+        submission_id: "11111111-1111-4111-8111-111111111111",
+        status: "processing",
+        processing_started_at: "2026-12-18T12:00:00.000Z",
+      }]);
+    };
+    const config = {
+      url: "https://example.supabase.co",
+      serviceRoleKey: "test-key",
+      fetchImpl,
+    };
+    const results = await Promise.all([
+      claimLeadForDelivery(config, "11111111-1111-4111-8111-111111111111"),
+      claimLeadForDelivery(config, "11111111-1111-4111-8111-111111111111"),
+    ]);
+    expect(results.filter((result) => result.ok && result.claimed)).toHaveLength(1);
+    expect(results.filter((result) => result.ok && !result.claimed)).toHaveLength(1);
+  });
+});
+
+describe("migration 0006 claim guards", () => {
+  it("excludes completed downstream ledger rows from every normal claim path", () => {
+    const sql = readFileSync("supabase/migrations/0006_claim_acknowledged_leads_for_reconciliation.sql", "utf8");
+    const deliveryClaim = sql.split("create or replace function public.claim_due_leads")[0];
+    const dueClaim = sql.split("create or replace function public.claim_due_leads")[1].split("revoke all on function public.claim_lead_for_delivery")[0];
+    expect(deliveryClaim).toMatch(/not exists\s*\([\s\S]*n\.completed_at is not null/i);
+    expect(deliveryClaim).toMatch(/and n8n_forwarded_at is null\s+and \(/i);
+    expect(dueClaim).toMatch(/not exists\s*\([\s\S]*n\.completed_at is not null/i);
+    expect(dueClaim).toMatch(/and n8n_forwarded_at is null\s+and \(/i);
+    // Terminal reconciliation leases must not be eligible for normal redelivery.
+    expect(deliveryClaim).toMatch(/retry_count < max_retries\s+and terminal_failure = false\s+and n8n_forwarded_at is null/i);
+    expect(dueClaim).toMatch(/retry_count < max_retries\s+and terminal_failure = false\s+and n8n_forwarded_at is null/i);
+  });
+
+  it("leases completed ledger rows regardless of website status for reconciliation", () => {
+    const sql = readFileSync("supabase/migrations/0006_claim_acknowledged_leads_for_reconciliation.sql", "utf8");
+    const ackClaim = sql.split("create or replace function public.claim_acknowledged_leads_for_reconciliation")[1];
+    expect(ackClaim).toMatch(/status in \('pending', 'failed'\)/);
+    expect(ackClaim).toMatch(/n\.completed_at is not null/i);
+    expect(ackClaim).toMatch(/n\.claimed_at < now\(\) - make_interval/i);
+    // A leased pending/failed row must become processing atomically so
+    // a second reconciliation request cannot immediately reclaim it.
+    expect(ackClaim).toMatch(/update public\.leads l\s+set status = 'processing',\s+processing_started_at = now\(\)/i);
+    expect(ackClaim).toMatch(/status = 'processing'[\s\S]*processing_started_at < now\(\) - make_interval/i);
+  });
+});

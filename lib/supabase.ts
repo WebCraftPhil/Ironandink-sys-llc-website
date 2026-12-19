@@ -39,6 +39,7 @@ export interface LeadRecordRow extends LeadRecordInsert {
   n8n_execution_id: string | null;
   n8n_response_status: number | null;
   n8n_forwarded_at: string | null;
+  terminal_failure: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -53,6 +54,14 @@ export interface LeadStatusPatch {
   n8n_execution_id?: string | null;
   n8n_response_status?: number;
   n8n_forwarded_at?: string;
+  terminal_failure?: boolean;
+}
+
+export interface N8nProcessedLeadState {
+  submission_id: string;
+  execution_id: string | null;
+  claimed_at: string;
+  completed_at: string | null;
 }
 
 export interface SupabaseConfig {
@@ -163,6 +172,26 @@ export async function findLeadBySubmissionId(
   }
 }
 
+export async function findN8nProcessedLead(
+  config: SupabaseConfig,
+  submissionId: string,
+): Promise<{ ok: true; record: N8nProcessedLeadState | null } | { ok: false; error: string }> {
+  const fetchImpl = config.fetchImpl ?? fetch;
+  const endpoint = `${config.url.replace(/\/+$/, "")}/rest/v1/n8n_processed_leads?submission_id=eq.${encodeURIComponent(submissionId)}&select=submission_id,execution_id,claimed_at,completed_at&limit=1`;
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: "GET",
+      headers: buildHeaders(config.serviceRoleKey),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return { ok: false, error: `Supabase n8n reconciliation failed (${response.status}).` };
+    const rows = (await response.json()) as N8nProcessedLeadState[];
+    return { ok: true, record: rows[0] ?? null };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Supabase n8n reconciliation failed." };
+  }
+}
+
 export async function claimLeadForDelivery(
   config: SupabaseConfig,
   submissionId: string,
@@ -242,6 +271,36 @@ export async function claimDueLeads(
   }
 }
 
+export async function claimAcknowledgedLeadsForReconciliation(
+  config: SupabaseConfig,
+  limit = 1,
+  staleAfterSeconds = 120,
+): Promise<ClaimDueLeadsResult> {
+  const fetchImpl = config.fetchImpl ?? fetch;
+  try {
+    const response = await fetchImpl(
+      `${config.url.replace(/\/+$/, "")}/rest/v1/rpc/claim_acknowledged_leads_for_reconciliation`,
+      {
+        method: "POST",
+        headers: buildHeaders(config.serviceRoleKey),
+        body: JSON.stringify({
+          p_limit: limit,
+          p_stale_after_seconds: staleAfterSeconds,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return { ok: false, error: `Supabase acknowledgment claim failed (${response.status}): ${text.slice(0, 300)}` };
+    }
+    const rows = (await response.json()) as LeadRecordRow[];
+    return { ok: true, leads: Array.isArray(rows) ? rows : [] };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Supabase acknowledgment claim failed." };
+  }
+}
+
 async function sleepMs(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -268,13 +327,17 @@ export async function updateLeadStatus(
     try {
       const response = await fetchImpl(endpoint, {
         method: "PATCH",
-        headers: buildHeaders(config.serviceRoleKey, { Prefer: "return=minimal" }),
+        headers: buildHeaders(config.serviceRoleKey, { Prefer: "return=representation" }),
         body: JSON.stringify(patch),
         redirect: "manual",
         signal: AbortSignal.timeout(10_000),
       });
 
       if (response.ok) {
+        const rows = (await response.json().catch(() => [])) as unknown[];
+        if (rows.length === 0) {
+          return { ok: false, error: "Lead claim ownership was lost before status update." };
+        }
         return { ok: true };
       }
 

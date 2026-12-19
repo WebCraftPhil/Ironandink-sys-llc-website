@@ -47,6 +47,37 @@ function makeRequest(body: unknown, ip = "203.0.113.50"): Request {
 }
 
 describe("POST /api/lead", () => {
+  it("preserves pending delivery state when webhook configuration is missing", async () => {
+    const patches: Array<Record<string, unknown>> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.includes("turnstile")) {
+        return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
+      }
+      if (url.includes("/rest/v1/n8n_processed_leads")) return Response.json([]);
+      if (url.includes("/rest/v1/leads") && method === "POST") {
+        return Response.json([{ id: "new", status: "pending", ...JSON.parse(String(init?.body)) }]);
+      }
+      if (url.includes("/rest/v1/leads") && method === "PATCH") {
+        const patch = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        patches.push(patch);
+        return Response.json([{ id: "new" }]);
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    };
+    const res = await handleLeadPost(makeRequest(makePayload()), {
+      env: { ...TEST_ENV, N8N_WEBHOOK_URL: undefined, N8N_WEBHOOK_SECRET: undefined },
+      rateLimiter: new SlidingWindowRateLimiter(),
+      fetchImpl: mockFetch,
+    });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { status: string }).status).toBe("pending_delivery");
+    expect(patches).toEqual([
+      { last_error: "N8N_WEBHOOK_URL or N8N_WEBHOOK_SECRET is not configured." },
+    ]);
+  });
+
   it("persists and atomically claims before forwarding to n8n with Idempotency-Key and retries", async () => {
     const calls: Array<{ url: string; method: string; headers: Headers; body?: string }> = [];
     let n8nCalls = 0;
@@ -65,6 +96,8 @@ describe("POST /api/lead", () => {
           action: "home_lead",
         });
       }
+
+      if (url.includes("/rest/v1/n8n_processed_leads")) return Response.json([]);
 
       if (url.includes("/rest/v1/leads") && method === "POST") {
         const inserted = JSON.parse(body ?? "{}");
@@ -87,6 +120,7 @@ describe("POST /api/lead", () => {
             submission_id: "22222222-2222-4222-8222-222222222222",
             source_page: "home",
             status: "processing",
+            processing_started_at: "2026-12-16T21:00:00.000Z",
             retry_count: 0,
             first_name: "Alex",
             email: "alex@granitehvac.com",
@@ -101,7 +135,7 @@ describe("POST /api/lead", () => {
       }
 
       if (url.includes("/rest/v1/leads") && method === "PATCH") {
-        return new Response(null, { status: 204 });
+        return Response.json([{ submission_id: "22222222-2222-4222-8222-222222222222" }]);
       }
 
       if (url.includes("n8n.example.com")) {
@@ -141,7 +175,8 @@ describe("POST /api/lead", () => {
 
     const inserted = JSON.parse(calls[supabasePostIdx].body ?? "{}");
     expect(inserted.consent_version).toBe(CONSENT_VERSION);
-    expect(inserted.consent_text).toContain("SMS checkbox (opted in):");
+    expect(inserted.consent_text).toContain("SMS checkbox (checked):");
+    expect(inserted.consent_text).toContain("Email marketing checkbox (checked):");
     expect(inserted.consent_text).toContain(SMS_CONSENT_TEXT);
     expect(inserted.consent_text).toContain(CONSENT_TEXT);
     expect(inserted.consent_text).toContain("missed-call text-back");
@@ -170,15 +205,16 @@ describe("POST /api/lead", () => {
       if (url.includes("turnstile")) {
         return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
       }
+      if (url.includes("/rest/v1/n8n_processed_leads")) return Response.json([]);
       if (url.includes("/rest/v1/leads") && method === "POST") {
         return Response.json([{ id: "row-1", ...JSON.parse(String(init?.body ?? "{}")) }]);
       }
       if (url.includes("claim_lead_for_delivery")) {
-        return Response.json([{ id: "row-1", submission_id: "22222222-2222-4222-8222-222222222222", retry_count: 0 }]);
+        return Response.json([{ id: "row-1", submission_id: "22222222-2222-4222-8222-222222222222", retry_count: 0, processing_started_at: "2026-12-16T21:00:00.000Z" }]);
       }
       if (url.includes("/rest/v1/leads") && method === "PATCH") {
         patches.push(JSON.parse(String(init?.body ?? "{}")));
-        return new Response(null, { status: 204 });
+        return Response.json([{ submission_id: "22222222-2222-4222-8222-222222222222" }]);
       }
       if (url.includes("n8n.example.com")) {
         return Response.json({ ok: true, email1Sent: true }, { status: 200 });
@@ -204,6 +240,7 @@ describe("POST /api/lead", () => {
       if (url.includes("turnstile")) {
         return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
       }
+      if (url.includes("/rest/v1/n8n_processed_leads")) return Response.json([]);
       throw new Error("Supabase connection refused");
     };
 
@@ -226,6 +263,7 @@ describe("POST /api/lead", () => {
       if (url.includes("turnstile")) {
         return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
       }
+      if (url.includes("/rest/v1/n8n_processed_leads")) return Response.json([]);
       if (url.includes("/rest/v1/leads") && method === "POST") {
         return Response.json([]);
       }
@@ -263,6 +301,7 @@ describe("POST /api/lead", () => {
       if (url.includes("turnstile")) {
         return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
       }
+      if (url.includes("/rest/v1/n8n_processed_leads")) return Response.json([]);
       if (url.includes("/rest/v1/leads") && method === "POST") {
         return Response.json([{ id: "row-2", ...JSON.parse(String(init?.body ?? "{}")) }]);
       }
@@ -308,6 +347,7 @@ describe("POST /api/lead", () => {
       if (url.includes("turnstile")) {
         return Response.json({ success: true, hostname: "localhost", action: "home_lead" });
       }
+      if (url.includes("/rest/v1/n8n_processed_leads")) return Response.json([]);
       if (url.includes("/rest/v1/leads") && method === "POST") {
         return Response.json([{ id: "row-2", ...JSON.parse(String(init?.body ?? "{}")) }]);
       }
@@ -321,7 +361,7 @@ describe("POST /api/lead", () => {
         if (body.status === "failed") {
           return new Response("db busy", { status: 503 });
         }
-        return new Response(null, { status: 204 });
+        return Response.json([{ submission_id: "22222222-2222-4222-8222-222222222222" }]);
       }
       if (url.includes("n8n.example.com")) {
         n8nCalls += 1;
@@ -413,9 +453,10 @@ describe("POST /api/lead", () => {
           return Response.json([{ id: "row-sb", ...JSON.parse(String(init?.body ?? "{}")) }]);
         }
         if (url.includes("claim_lead_for_delivery")) {
-          return Response.json([{ id: "row-sb", submission_id: "22222222-2222-4222-8222-222222222222", retry_count: 0 }]);
+          return Response.json([{ id: "row-sb", submission_id: "22222222-2222-4222-8222-222222222222", retry_count: 0, processing_started_at: "2026-12-16T21:00:00.000Z" }]);
         }
-        return new Response(null, { status: 204 });
+        if (method === "PATCH") return Response.json([{ submission_id: "22222222-2222-4222-8222-222222222222" }]);
+        return Response.json([]);
       }
       if (url.includes("n8n.example.com")) {
         return Response.json({ ok: true, completed: true });
@@ -470,6 +511,12 @@ describe("POST /api/lead/retry", () => {
       const url = typeof input === "string" ? input : input.toString();
       const method = init?.method ?? "GET";
 
+      if (url.includes("/rest/v1/n8n_processed_leads")) {
+        return Response.json([]);
+      }
+      if (url.includes("claim_acknowledged_leads_for_reconciliation")) {
+        return Response.json([]);
+      }
       if (url.includes("claim_due_leads")) {
         const rows = [
           {
@@ -477,6 +524,7 @@ describe("POST /api/lead/retry", () => {
             submission_id: "33333333-3333-4333-8333-333333333333",
             source_page: "demo",
             retry_count: 1,
+            processing_started_at: "2026-12-16T21:00:00.000Z",
             max_retries: 5,
             first_name: "Sam",
             email: "sam@example.com",
@@ -492,6 +540,7 @@ describe("POST /api/lead/retry", () => {
             submission_id: "44444444-4444-4444-8444-444444444444",
             source_page: "home",
             retry_count: 5,
+            processing_started_at: "2026-12-16T21:00:00.000Z",
             max_retries: 5,
             first_name: "Max",
             email: "max@example.com",
@@ -508,7 +557,7 @@ describe("POST /api/lead/retry", () => {
       }
       if (url.includes("/rest/v1/leads") && method === "PATCH") {
         patches.push(JSON.parse(String(init?.body ?? "{}")));
-        return new Response(null, { status: 204 });
+        return Response.json([{ submission_id: "33333333-3333-4333-8333-333333333333" }]);
       }
       if (url.includes("n8n.example.com")) {
         return Response.json({ ok: true, completed: true });

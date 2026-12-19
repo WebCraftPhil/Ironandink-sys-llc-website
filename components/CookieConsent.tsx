@@ -6,6 +6,9 @@ import Link from "next/link";
 import {
   CONSENT_STORAGE_KEY,
   grantGa4Tracking,
+  parseAnalyticsConsent,
+  parseConsentStorageChange,
+  persistAnalyticsConsentSafely,
   revokeGa4Tracking,
 } from "@/lib/analytics";
 import { BRAND } from "@/lib/constants";
@@ -20,28 +23,18 @@ export function CookieConsent() {
   const [consent, setConsent] = useState<ConsentState | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [bannerOpen, setBannerOpen] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
   const ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim() ?? "";
 
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (
-          parsed &&
-          typeof parsed === "object" &&
-          typeof (parsed as { analytics?: unknown }).analytics === "boolean"
-        ) {
-          const valid = parsed as ConsentState;
-          setConsent(valid);
-          setBannerOpen(false);
-          if (!valid.analytics) {
-            revokeGa4Tracking(ga4Id);
-          }
-        } else {
-          setBannerOpen(true);
-        }
+      const valid = parseAnalyticsConsent(raw);
+      if (valid) {
+        setConsent(valid);
+        setBannerOpen(false);
+        if (!valid.analytics) revokeGa4Tracking(ga4Id);
       } else {
         setBannerOpen(true);
       }
@@ -52,9 +45,33 @@ export function CookieConsent() {
     }
 
     const handleOpenSettings = () => setBannerOpen(true);
+    const handleStorage = (event: StorageEvent) => {
+      const change = parseConsentStorageChange(event.key, event.newValue);
+      if (!change.handled) return;
+      if (!change.consent) {
+        setConsent(null);
+        setBannerOpen(true);
+        revokeGa4Tracking(ga4Id);
+        return;
+      }
+      try {
+        const next = change.consent;
+        if (!next) throw new Error("Invalid consent");
+        setConsent(next);
+        setBannerOpen(false);
+        if (next.analytics) grantGa4Tracking(ga4Id);
+        else revokeGa4Tracking(ga4Id);
+      } catch {
+        setConsent(null);
+        setBannerOpen(true);
+        revokeGa4Tracking(ga4Id);
+      }
+    };
     window.addEventListener("ironink:open-cookie-settings", handleOpenSettings);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("ironink:open-cookie-settings", handleOpenSettings);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [ga4Id]);
 
@@ -64,12 +81,16 @@ export function CookieConsent() {
       analytics,
       updatedAt: new Date().toISOString(),
     };
-    try {
-      window.localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage failures in private browsing
+    const persisted = persistAnalyticsConsentSafely(() => window.localStorage, next);
+    if (!persisted) {
+      setSaveError(true);
+      revokeGa4Tracking(ga4Id);
+      setConsent({ ...next, analytics: false });
+      setBannerOpen(true);
+      return;
     }
 
+    setSaveError(false);
     if (analytics) {
       grantGa4Tracking(ga4Id);
     } else {
@@ -122,6 +143,7 @@ export function CookieConsent() {
                 </Link>
                 .
               </p>
+              {saveError ? <p role="alert" className="text-amber-200">Your choice could not be saved. Analytics remains off. Check your browser storage settings and try again.</p> : null}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2.5">
               <button
@@ -134,7 +156,7 @@ export function CookieConsent() {
               <button
                 type="button"
                 onClick={() => saveConsent(true)}
-                className="rounded-lg bg-[var(--blue)] px-4 py-2 text-sm font-semibold text-[var(--white)] transition hover:bg-[var(--blue2)]"
+                className="rounded-lg bg-[var(--blue2)] px-4 py-2 text-sm font-semibold text-[var(--white)] transition hover:bg-[var(--blue-hover)]"
               >
                 Accept Analytics
               </button>
