@@ -4,14 +4,17 @@ import { CookieConsent } from "@/components/CookieConsent";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { BRAND } from "@/lib/constants";
+import { SITE_URL, indexingMetadata, IS_INDEXABLE } from "@/lib/seo";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  robots: indexingMetadata(IS_INDEXABLE),
   title: {
     default: `${BRAND.name} | Missed-Call Text-Back & Lead Capture`,
     template: `%s | ${BRAND.name}`,
   },
   description:
-    "Turn missed calls into booked jobs. Automated missed-call text-back, lead capture, and follow-up systems for Manchester, NH and New England trades.",
+    "Lead capture and follow-up systems for contractors in Manchester, NH and New England, with missed-call messaging subject to setup and approval.",
   icons: {
     icon: "/images/iron-ink-monogram.webp",
     shortcut: "/images/iron-ink-monogram.webp",

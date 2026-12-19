@@ -4,6 +4,7 @@ import { ArrowRight, Check } from "lucide-react";
 import { PRICING_TIERS } from "@/lib/constants";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "https://ironandinksystems.com/pricing/" },
   title: "Pricing",
   description:
     "Simple month-to-month pricing ($97, $197, $297/mo) for Iron & Ink Systems missed-call text-back and lead capture.",
@@ -18,8 +19,7 @@ export default function PricingPage() {
             Simple, Month-to-Month Pricing
           </h1>
           <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-300">
-            Start with missed-call text-back or deploy a full CRM and follow-up pipeline. No
-            long-term contracts and no hidden agency retainers.
+            Compare planned monthly packages for missed-call follow-up, web intake and CRM integrations. We confirm the scope, dependencies and third-party costs with you before setup.
           </p>
         </div>
       </section>
@@ -40,7 +40,7 @@ export default function PricingPage() {
                   <h2 className="font-display text-2xl font-bold uppercase">{tier.name}</h2>
                   {tier.highlighted ? (
                     <span className="rounded-full bg-[var(--blue2)] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
-                      Most Popular
+                      Recommended for growing teams
                     </span>
                   ) : null}
                 </div>
@@ -103,8 +103,7 @@ export default function PricingPage() {
           </h2>
           <div className="mt-3 space-y-2 text-sm leading-relaxed text-[var(--muted)]">
             <p>
-              All plans are billed month-to-month with no long-term contract. Standard setup
-              includes missed-call text-back configuration, web form routing, and workflow testing.
+              The listed monthly fees describe the proposed automation packages. Scope is confirmed in writing before onboarding. Live SMS requires approved messaging registration, eligible recipients and successful end-to-end testing. Delivery times, conversion results and registration timelines are not guaranteed.
             </p>
             <p>
               Third-party telecom registration or carrier pass-through fees (such as A2P 10DLC
