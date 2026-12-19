@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { claimLeadForDelivery, updateLeadStatus } from "@/lib/supabase";
 
 describe("updateLeadStatus claim ownership", () => {
@@ -51,6 +52,72 @@ describe("atomic delivery claims", () => {
     ]);
     expect(results.filter((result) => result.ok && result.claimed)).toHaveLength(1);
     expect(results.filter((result) => result.ok && !result.claimed)).toHaveLength(1);
+  });
+});
+
+const databaseTestUrl = process.env.SUPABASE_TEST_URL?.trim();
+const databaseTestKey = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY?.trim();
+const hasDatabaseTestConfig = Boolean(databaseTestUrl && databaseTestKey);
+const describeWithDatabase = hasDatabaseTestConfig ? describe : describe.skip;
+
+function buildDatabaseTestHeaders(
+  serviceRoleKey: string,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const isSecretKeyFormat = serviceRoleKey.startsWith("sb_secret_");
+  return {
+    "Content-Type": "application/json",
+    apikey: serviceRoleKey,
+    ...(isSecretKeyFormat ? {} : { Authorization: `Bearer ${serviceRoleKey}` }),
+    ...extra,
+  };
+}
+
+// Opt-in integration coverage: set SUPABASE_TEST_URL and
+// SUPABASE_TEST_SERVICE_ROLE_KEY against a dedicated, migrated test project.
+// Each run inserts a unique lead row, so reset/truncate the test project periodically.
+describeWithDatabase("atomic delivery claims against the database", () => {
+  it("allows exactly one concurrent RPC call to claim the same pending lead", async () => {
+    const url = databaseTestUrl!;
+    const serviceRoleKey = databaseTestKey!;
+    const baseUrl = url.replace(/\/+$/, "");
+    const submissionId = randomUUID();
+
+    const insertResponse = await fetch(`${baseUrl}/rest/v1/leads?on_conflict=submission_id`, {
+      method: "POST",
+      headers: buildDatabaseTestHeaders(serviceRoleKey, {
+        Prefer: "resolution=ignore-duplicates,return=representation",
+      }),
+      body: JSON.stringify({
+        submission_id: submissionId,
+        source_page: "home",
+        status: "pending",
+        retry_count: 0,
+        first_name: "Database",
+        email: "database-test@example.com",
+        marketing_consent: false,
+        sms_consent: false,
+        consent_version: "test",
+        consent_text: "Database-backed claim test",
+      }),
+    });
+
+    if (!insertResponse.ok) {
+      throw new Error(
+        `Failed to seed lead for database claim test (${insertResponse.status}): ${await insertResponse
+          .text()
+          .catch(() => "")}`,
+      );
+    }
+
+    const config = { url, serviceRoleKey };
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => claimLeadForDelivery(config, submissionId)),
+    );
+
+    expect(results.every((result) => result.ok)).toBe(true);
+    expect(results.filter((result) => result.ok && result.claimed)).toHaveLength(1);
+    expect(results.filter((result) => result.ok && !result.claimed)).toHaveLength(4);
   });
 });
 
