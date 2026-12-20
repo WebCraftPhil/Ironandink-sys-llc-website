@@ -103,7 +103,7 @@ export function ReviewCalculatorClient() {
       <form
         onSubmit={(e) => e.preventDefault()}
         aria-label="Google Review Impact Inputs"
-        className="rounded-xl border border-slate-700/70 bg-[#151e27] p-6 shadow-[0_14px_34px_rgba(0,0,0,0.35)] sm:p-8 lg:col-span-6"
+        className="rounded-xl border border-slate-700/70 bg-[#151e27] p-6 shadow-[0_14px_34px_rgba(0,0,0,0.35)] sm:p-8 lg:col-span-5"
       >
         <div className="flex items-center justify-between gap-4 border-b border-slate-700/60 pb-4">
           <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-slate-100">
@@ -231,7 +231,7 @@ export function ReviewCalculatorClient() {
       {/* Results Panel */}
       <section
         aria-label="Projected Google Review Impact"
-        className="rounded-xl border border-slate-600/70 bg-gradient-to-b from-[#1a242f] to-[#121a22] p-6 shadow-[0_14px_34px_rgba(0,0,0,0.4)] sm:p-8 lg:col-span-6"
+        className="rounded-xl border border-slate-600/70 bg-gradient-to-b from-[#1a242f] to-[#121a22] p-6 shadow-[0_14px_34px_rgba(0,0,0,0.4)] sm:p-8 lg:col-span-7"
       >
         <div className="border-b border-slate-700/60 pb-4">
           <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-slate-100">
@@ -278,7 +278,7 @@ export function ReviewCalculatorClient() {
 
           <div className="rounded-lg border border-slate-700/70 bg-[#141d26] p-4">
             <dt className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              Difference in rating
+              Difference in star rating
             </dt>
             <dd
               className={`mt-2 flex items-center gap-1.5 font-display text-3xl font-bold tabular-nums ${
