@@ -24,9 +24,11 @@ export function clampRating(value: number): number {
   return Math.min(5, Math.max(1, value));
 }
 
+const MAX_SAFE_REVIEW_COUNT = Number.MAX_SAFE_INTEGER;
+
 export function clampReviewCount(value: number): number {
   if (!Number.isFinite(value)) return 0;
-  return Math.max(0, Math.round(value));
+  return Math.min(MAX_SAFE_REVIEW_COUNT, Math.max(0, Math.round(value)));
 }
 
 export function calculateReviewImpact(

@@ -66,4 +66,10 @@ describe("calculateReviewImpact", () => {
     expect(clampReviewCount(-5)).toBe(0);
     expect(clampReviewCount(12.6)).toBe(13);
   });
+
+  it("caps finite review counts at an arithmetic-safe maximum", () => {
+    expect(clampReviewCount(Number.MAX_SAFE_INTEGER + 100)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(clampReviewCount(Infinity)).toBe(0);
+    expect(clampReviewCount(Number.MAX_SAFE_INTEGER)).toBe(Number.MAX_SAFE_INTEGER);
+  });
 });
