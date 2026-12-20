@@ -17,7 +17,7 @@ export function indexingMetadata(indexable: boolean) {
 
 export const PUBLIC_PATHS = [
   "/", "/services/", ...SERVICES.map(({ slug }) => serviceHref(slug)),
-  "/pricing/", "/demo/", "/lead-leak-audit/", "/privacy/", "/terms/", "/cookies/",
+  "/pricing/", "/demo/", "/lead-leak-audit/", "/review-calculator/", "/privacy/", "/terms/", "/cookies/",
 ];
 
 export function robotsText(indexable: boolean): string {

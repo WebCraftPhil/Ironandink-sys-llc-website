@@ -4,7 +4,7 @@ import { BRAND } from "@/lib/constants";
 export const metadata: Metadata = {
   alternates: { canonical: "https://ironandinksystems.com/terms/" },
   title: "Terms of Service",
-  description: `Terms of Service for ${BRAND.name}.`,
+  description: `Review the Terms of Service for ${BRAND.name}, covering service scope, billing, SMS messaging rules, and acceptable use.`,
 };
 
 export default function TermsPage() {

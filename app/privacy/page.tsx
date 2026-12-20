@@ -5,7 +5,7 @@ import { BRAND } from "@/lib/constants";
 export const metadata: Metadata = {
   alternates: { canonical: "https://ironandinksystems.com/privacy/" },
   title: "Privacy Policy",
-  description: `Privacy Policy and data processor disclosures for ${BRAND.name}.`,
+  description: `Read the Privacy Policy and data processor disclosures for ${BRAND.name}, including lead form handling, SMS consent, and retention.`,
 };
 
 const PROCESSORS = [

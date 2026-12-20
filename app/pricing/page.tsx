@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "https://ironandinksystems.com/pricing/" },
   title: "Pricing",
   description:
-    "Simple month-to-month pricing ($97, $197, $297/mo) for Iron & Ink Systems missed-call text-back and lead capture.",
+    "Simple month-to-month pricing ($97, $197, and $297/mo) for Iron & Ink Systems missed-call text-back, lead capture, and CRM follow-up.",
 };
 
 export default function PricingPage() {

@@ -57,7 +57,7 @@ export const SERVICES: ServiceContent[] = [
     "slug": "lead-capture",
     "name": "Lead capture automation",
     "title": "Lead Capture Automation for Contractors",
-    "description": "Build a reliable website inquiry workflow for contractors, from quote request to durable lead storage and follow-up.",
+    "description": "Build a reliable website inquiry workflow for New Hampshire contractors, from quote request to durable lead storage and fast follow-up.",
     "intro": "A quote request should not disappear because an email, webhook or integration temporarily fails. Build a clear path from website form to a recorded inquiry and a person responsible for the next step.",
     "problem": "A contact form isn't the whole system. The important questions are whether the details were saved, whether someone can find them later, whether duplicate submissions are handled and how your staff knows a lead is waiting. For a busy trade business, a small dependable process is more useful than several disconnected tools.",
     "steps": [
@@ -98,7 +98,7 @@ export const SERVICES: ServiceContent[] = [
     "slug": "review-generation",
     "name": "Review generation",
     "title": "Google Review Request Systems for Local Businesses",
-    "description": "Design a consistent, neutral Google review request workflow for New Hampshire contractors and local service businesses.",
+    "description": "Design a consistent, neutral Google review request workflow for New Hampshire contractors and local service businesses to earn trust.",
     "intro": "After a project is complete, asking for feedback often falls to the bottom of the to-do list. A consistent review-request process helps customers find the right place to share their honest experience.",
     "problem": "A folder full of handwritten thank-you cards or a reminder to ask for reviews can work, but it depends on someone remembering at the end of every job. A clear request process starts by identifying completion, choosing a suitable communication channel and making the review link easy to find.",
     "steps": [
@@ -139,7 +139,7 @@ export const SERVICES: ServiceContent[] = [
     "slug": "local-seo",
     "name": "Local SEO",
     "title": "Local SEO for Contractors in New Hampshire",
-    "description": "Improve your local search foundation with clear service pages, accurate business details and practical measurement.",
+    "description": "Improve your local search foundation in New Hampshire with clear service pages, accurate business details, and practical measurement.",
     "intro": "When a homeowner searches for a contractor, your business needs to be understandable before it can be a useful result. Start with the services you actually offer, the areas you serve and a site that makes it simple to request an estimate.",
     "problem": "A single page trying to rank for every service usually can't answer every customer's question. Local visibility starts with distinct service content, consistent business information and a way to measure what prospective customers are finding. We focus on the real audience rather than generating dozens of nearly identical town pages.",
     "steps": [

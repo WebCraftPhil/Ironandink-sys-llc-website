@@ -16,7 +16,11 @@ import { BRAND } from "@/lib/constants";
 import { JsonLd } from "@/components/JsonLd";
 import { canonicalUrl, homeStructuredData } from "@/lib/seo";
 
-export const metadata: Metadata = { alternates: { canonical: canonicalUrl("/") } };
+export const metadata: Metadata = {
+  alternates: { canonical: canonicalUrl("/") },
+  description:
+    "Missed-call text-back, web lead capture, and follow-up systems for New Hampshire and New England contractors by Iron & Ink Systems LLC.",
+};
 
 const FLOW_STEPS = [
   {

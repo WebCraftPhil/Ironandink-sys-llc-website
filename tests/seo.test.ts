@@ -13,7 +13,7 @@ describe("SEO configuration", () => {
   });
   it("lists unique canonical public pages without API routes or staging hosts", () => {
     expect(new Set(PUBLIC_PATHS).size).toBe(PUBLIC_PATHS.length);
-    expect(PUBLIC_PATHS).toHaveLength(13);
+    expect(PUBLIC_PATHS).toHaveLength(14);
     const xml = sitemapXml();
     expect(xml).not.toContain("workers.dev");
     expect(xml).not.toContain("/api/");
