@@ -336,22 +336,30 @@ export function LeadLeakAuditClient() {
               </div>
             ))}
           </div>
-
-          {/* Optional save / send */}
-          <div className="border-t border-[var(--line)] pt-8">
-            <LeadCaptureForm
-              sourcePage="lead-leak-audit"
-              turnstileAction="audit_lead"
-              heading="Optional: Save & Review Your Audit with Phil"
-              subheading="Want a tailored fix plan for your score? Send your audit results below and we will follow up with specific recommendations."
-              submitLabel="Save & Send My Audit"
-              auditScore={totalScore}
-              auditBreakdown={breakdown}
-              compact
-            />
-          </div>
         </section>
       ) : null}
+
+      {/* Always-accessible inquiry & SMS opt-in form; attaches audit score once completed */}
+      <section aria-label="Lead Leak Audit Inquiry Form">
+        <LeadCaptureForm
+          sourcePage="lead-leak-audit"
+          turnstileAction="audit_lead"
+          heading={
+            allAnswered
+              ? "Optional: Save & Review Your Audit with Phil"
+              : "Optional: Request a Lead Leak Review"
+          }
+          subheading={
+            allAnswered
+              ? "Want a tailored fix plan for your score? Send your audit results below and we will follow up with specific recommendations."
+              : "Complete the 5 questions above for an instant score, or send your details below to request a walkthrough with Phil."
+          }
+          submitLabel={allAnswered ? "Save & Send My Audit" : "Request Lead Leak Review"}
+          auditScore={allAnswered ? totalScore : undefined}
+          auditBreakdown={allAnswered ? breakdown : undefined}
+          compact
+        />
+      </section>
     </div>
   );
 }

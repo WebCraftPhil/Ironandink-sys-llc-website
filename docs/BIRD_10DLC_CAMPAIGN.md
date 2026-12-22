@@ -29,8 +29,8 @@
 
 ## 3. Opt-In & Message Flow Description
 
-### Implemented Functionality (Live in Codebase)
-- **Web Form Opt-In:** Visitors on `https://ironandinksystems.com/` (`#lead-capture` / home form), `https://ironandinksystems.com/demo/`, and `https://ironandinksystems.com/lead-leak-audit/` see an **optional, unchecked-by-default** SMS consent checkbox (`sms_consent`), independent of the optional email marketing checkbox.
+### Implemented Functionality (Live in `dev` Codebase)
+- **Web Form Opt-In:** Visitors on `https://ironandinksystems.com/` (`#lead-capture` / home form), `https://ironandinksystems.com/demo/`, and `https://ironandinksystems.com/lead-leak-audit/` (visible on initial page render without requiring completion of the 5 audit questions; if the audit is completed, `audit_score` and `audit_breakdown` attach to the same single form) see an **optional, unchecked-by-default** SMS consent checkbox (`sms_consent`), independent of the optional email marketing checkbox.
 - **Full Disclosure at Point of Collection:** Next to the checkbox, visitors see the legal entity name (`Iron & Ink Systems LLC`), message purpose (`customer-care texts ... about this inquiry, including a follow-up if I call and you miss me (missed-call text-back)`), `Message frequency varies.`, `Message and data rates may apply.`, `Reply STOP to opt out or HELP for help.`, `Consent is not a condition of purchase.`, and direct links to the [Privacy Policy](https://ironandinksystems.com/privacy/) and [Terms of Service](https://ironandinksystems.com/terms/).
 - **Durable Audit Persistence:** Submissions are validated by `/api/lead` (protected by Cloudflare Turnstile and rate limiting) and stored in Supabase PostgreSQL with `sms_consent` boolean, `marketing_consent` boolean, `consent_version`, full `consent_text`, and server-generated timestamps (`created_at` / `consent_timestamp`). Declining SMS consent (`sms_consent: false`) does **not** block form submission.
 
@@ -88,8 +88,17 @@
 
 Because our opt-in form is on public web pages (`https://ironandinksystems.com/demo/` and `https://ironandinksystems.com/`), attachments in Bird are optional per Bird's 10DLC guide, though attaching a clean capture of the web opt-in form is recommended to avoid reviewer ambiguity:
 
+### Pre-Submission Findings Resolved (`dev` branch)
+Bird's automated campaign reviewer flagged two issues on `https://ironandinksystems.com/lead-leak-audit/`:
+1. The initial public page render did not display SMS consent disclosures or an accessible opt-in form because `LeadCaptureForm` was previously gated behind completing all 5 audit questions.
+2. The prior Lead Leak Audit screenshot showed only the initial audit questions without the SMS consent form.
+
+**Resolution:** `components/LeadLeakAuditClient.tsx` now renders `LeadCaptureForm` immediately on the initial `/lead-leak-audit/` page load (reusing `SMS_CONSENT_TEXT` and all Turnstile/Supabase consent protections), while preserving the interactive 5-area audit above it and attaching `audit_score`/`audit_breakdown` to the same form once answered.
+
 - **Desktop SMS Opt-In Form (`/demo/`, `1280×900`, cookie banner dismissed):** `.impeccable/review/10dlc-demo/1280x900-full.png` — shows unchecked SMS consent checkbox, full disclosure, and Privacy Policy / Terms links.
 - **Mobile SMS Opt-In Form (`/demo/`, `390×844`, cookie banner dismissed):** `.impeccable/review/10dlc-demo/390x844-full.png` — shows mobile form layout with unchecked SMS checkbox and policy links.
+- **Desktop Lead Leak Audit Opt-In Form (`/lead-leak-audit/`, `1280×900`, initial render):** `.impeccable/review/10dlc-lead-leak-audit/1280x900-full.png` — shows the audit questions and the always-visible `LeadCaptureForm` with unchecked SMS consent checkbox, full disclosure, and policy links.
+- **Mobile Lead Leak Audit Opt-In Form (`/lead-leak-audit/`, `390×844`, initial render):** `.impeccable/review/10dlc-lead-leak-audit/390x844-full.png` — shows the mobile Lead Leak Audit initial render with the SMS opt-in form and full disclosures.
 - **Privacy Policy (`/privacy/`, `1280×900`, cookie banner dismissed):** `.impeccable/review/10dlc-privacy/1280x900-full.png` — shows Section 2 (third-party SMS opt-in/consent exclusion) and Section 3 (Bird subprocessor disclosure).
 - **Terms of Service (`/terms/`, `1280×900`, cookie banner dismissed):** `.impeccable/review/10dlc-terms/1280x900-full.png` — shows Section 3 (`Iron & Ink Systems LLC Customer Care` SMS terms).
 
