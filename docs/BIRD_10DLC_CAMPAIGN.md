@@ -3,7 +3,7 @@
 **Business / Brand:** Iron and Ink Systems LLC (Manchester, NH)  
 **Brand & Business Registration:** Approved with both Bird (preferred provider) and Telnyx (secondary provider)  
 **Bird Campaign Registration Status:** Submitted and pending approval (TCR Campaign ID: `CQGPO0C`)  
-**Telnyx Campaign Registration Status:** Not yet submitted / unverified (do not enable live SMS on either provider until campaign approval and number linking are verified)  
+**Telnyx Campaign Registration Status:** Submission status unverified (do not enable live SMS on either provider until campaign approval and number linking are verified)  
 **References:**
 - Bird: [Bird 10DLC Registration Guide](https://bird.com/docs/guides/sms/10dlc) &middot; [Bird 10DLC Campaign Registration Docs](https://docs.bird.com/applications/enable-channels/sms/sms-10dlc/campaign-registration)
 - Telnyx: [Telnyx 10DLC Compliance & Submission Guide](https://developers.telnyx.com/docs/messaging/10dlc/compliance-and-submission)
@@ -13,13 +13,13 @@
 ## 1. Campaign Registration Summary & Declarations
 
 - **Primary / Preferred Provider:** Bird (MessageBird) — **Submitted & Pending Approval** (`TCR Campaign ID: CQGPO0C`)
-- **Secondary Provider:** Telnyx — **Not Yet Submitted**
+- **Secondary Provider:** Telnyx — **Submission status unverified**
 - **Use Case:** `Customer Care`
 - **Vertical:** `Technology`
 - **Program Name:** Iron and Ink Systems LLC Customer Care
 - **Message Content Flags (Both Providers):**
   - Embedded links: **Yes** (includes Cal.com scheduling link `https://cal.com/philgreene/20min` in representative follow-up messages; never use public URL shorteners such as `bit.ly`)
-  - Embedded phone numbers: **No** (consistent with campaign declarations; sample messages and Bird `HELP` replies exclude phone numbers)
+  - Embedded phone numbers: **No** (consistent with campaign declarations; sample messages exclude phone numbers; Bird's HELP response includes the support number, which Bird explicitly excludes from this flag)
   - Age-gated content: **No**
   - Direct lending / loan arrangement: **No**
 
@@ -50,16 +50,14 @@
 
 ---
 
-## 4. Three Representative Customer-Care SMS Examples
+## 4. Representative Customer-Care SMS Examples
 
-1. **Web Inquiry Follow-Up (with Scheduling Link):**
-   > `Hi Jordan, this is Phil at Iron and Ink Systems LLC following up on your inquiry. You can pick a 20-minute walkthrough time here: https://cal.com/philgreene/20min Reply STOP to opt out or HELP for help.`
+Exact examples submitted to Bird (also suitable as proposed examples for Telnyx):
 
-2. **Consented Missed-Call Follow-Up:**
-   > `Hi Jordan, sorry we missed your call at Iron and Ink Systems LLC. How can we help with your inquiry today? Reply STOP to opt out or HELP for help.`
-
-3. **Support / Scheduling Confirmation:**
-   > `Iron and Ink Systems LLC: Thanks for reaching out to support. We have received your update and will follow up within one business day. Reply STOP to opt out or HELP for help.`
+1. `Hi Jordan, this is Phil at Iron and Ink Systems LLC following up on your demo request. Are you available for a quick call tomorrow? Reply STOP to opt out or HELP for help.`
+2. `Hi Jordan, sorry we missed your call at Iron and Ink Systems LLC. How can we help you today? Reply STOP to opt out or HELP for help.`
+3. `Iron and Ink Systems LLC: Thanks for reaching out to support. We've received your inquiry and will follow up shortly. Reply STOP to opt out or HELP for help.`
+4. `Hi Jordan, this is Phil at Iron and Ink Systems LLC. You can schedule your requested consultation at https://cal.com/philgreene/20min. Reply STOP to opt out or HELP for help.`
 
 ---
 
@@ -68,16 +66,18 @@
 *Important: The keyword lists and reply messages below reflect **campaign registration declarations** (submitted for Bird `CQGPO0C`; proposed for Telnyx). Actual keyword auto-replies and webhook suppression handling **still require implementation and end-to-end testing** in Bird, Telnyx, and n8n before live SMS activation.*
 
 ### Bird (Submitted Campaign Declaration — TCR ID `CQGPO0C`)
-- **Opt-In Method:** Web-form opt-in (`https://ironandinksystems.com/#contact`, `/demo/`, `/lead-leak-audit/`)
+- **Opt-In Method:** Web-form opt-in (`https://ironandinksystems.com/#contact`, `/demo/`, `/lead-leak-audit/`); no opt-in keywords declared.
 - **Opt-Out Keywords:** `STOP`, `STOPALL`, `UNSUBSCRIBE`, `CANCEL`, `END`
-- **Help Keyword:** `HELP` (excludes support phone number to match `Embedded phone numbers: No`)
-- **Declared Replies (Pending Runtime Verification):**
-  - **Opt-Out (`STOP`, `STOPALL`, `UNSUBSCRIBE`, `CANCEL`, `END`):**
-    > `Iron and Ink Systems LLC: You have been unsubscribed and will receive no further SMS messages from us. For assistance, email hello@ironandinksystems.com.`
-  - **Help (`HELP`):**
-    > `Iron and Ink Systems LLC Customer Care: For support with your inquiry or account, email hello@ironandinksystems.com. Msg & data rates may apply. Reply STOP to opt out.`
+- **Help Keyword:** `HELP` (Bird excludes the help-line number from its embedded phone attribute).
+- **Declared Replies (Pending Runtime Verification; exact submitted wording):**
+  - **Opt-In Confirmation:**
+    > `Iron and Ink Systems LLC Customer Care: You are subscribed to customer-care and inquiry follow-up texts. Message frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to opt out.`
+  - **Opt-Out:**
+    > `Iron and Ink Systems LLC Customer Care: You have been unsubscribed and will receive no further messages from this program.`
+  - **Help:**
+    > `Iron and Ink Systems LLC Customer Care: For assistance, email hello@ironandinksystems.com or call (603) 497-7601. Msg & data rates may apply. Reply STOP to opt out.`
 
-### Telnyx (Proposed Configuration — Not Yet Submitted)
+### Telnyx (Proposed Configuration — Submission Not Verified)
 - **Initial Opt-In Method:** Web-form initial opt-in (`https://ironandinksystems.com/#contact`, `/demo/`, `/lead-leak-audit/`)
 - **Opt-In / Resubscription Keywords:** `START`, `UNSTOP`
 - **Opt-Out Keywords:** `STOP`, `STOPALL`, `UNSUBSCRIBE`, `CANCEL`, `END`, `QUIT`
