@@ -5,7 +5,7 @@ import { BRAND } from "@/lib/constants";
 export const metadata: Metadata = {
   alternates: { canonical: "https://ironandinksystems.com/privacy/" },
   title: "Privacy Policy",
-  description: `Read the Privacy Policy and data processor disclosures for ${BRAND.name}, including lead form handling, SMS consent, and retention.`,
+  description: `Read the Privacy Policy and data processor disclosures for ${BRAND.legalName}, including lead form handling, SMS consent, and retention.`,
 };
 
 const PROCESSORS = [
@@ -29,7 +29,12 @@ const PROCESSORS = [
   {
     name: "Bird (MessageBird)",
     purpose:
-      "Authorized messaging service provider for transactional email delivery (active) and A2P 10DLC customer-care SMS delivery (pending campaign registration and carrier approval). Processes contact and message metadata strictly on our behalf.",
+      "Preferred authorized messaging service provider for transactional email delivery (active) and A2P 10DLC customer-care SMS delivery (subject to campaign approval and carrier activation). Processes contact and message metadata strictly on our behalf.",
+  },
+  {
+    name: "Telnyx",
+    purpose:
+      "Authorized secondary communications provider for customer-care SMS and voice services, subject to applicable registration and carrier approval. Processes contact and message metadata strictly on our behalf.",
   },
   {
     name: "Hostinger Email",
@@ -55,8 +60,8 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="text-sm text-[var(--muted)]">
-            Effective Date: December 16, 2026 &middot; Last Updated: December 21, 2026 &middot;{" "}
-            {BRAND.name} ({BRAND.cityState})
+            Effective Date: December 16, 2026 &middot; Last Updated: December 22, 2026 &middot;{" "}
+            {BRAND.legalName} ({BRAND.cityState})
           </p>
         </header>
 
