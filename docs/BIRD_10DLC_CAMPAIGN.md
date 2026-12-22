@@ -3,7 +3,7 @@
 **Business / Brand:** Iron & Ink Systems LLC (Manchester, NH)  
 **Brand & Business Registration:** Complete (per project status)  
 **Campaign Registration:** Pending manual submission in Bird Dashboard  
-**Reference:** [Bird 10DLC Registration Guide](https://bird.com/docs/guides/sms/10dlc)
+**Reference:** [Bird 10DLC Registration Guide](https://bird.com/docs/guides/sms/10dlc) &middot; [Bird 10DLC Campaign Registration Docs](https://docs.bird.com/applications/enable-channels/sms/sms-10dlc/campaign-registration)
 
 ---
 
@@ -88,9 +88,10 @@
 
 Because our opt-in form is on public web pages (`https://ironandinksystems.com/demo/` and `https://ironandinksystems.com/`), attachments in Bird are optional per Bird's 10DLC guide, though attaching a clean capture of the web opt-in form is recommended to avoid reviewer ambiguity:
 
-- Desktop and mobile captures of `/demo/` showing the unchecked SMS consent checkbox, full disclosure, and Privacy Policy / Terms links (captured in `.impeccable/review/` during validation).
-- Privacy Policy (`/privacy/`) Section 2 showing the third-party SMS opt-in exclusion and Bird subprocessor disclosure.
-- Terms of Service (`/terms/`) Section 3 showing the dedicated `Iron & Ink Systems LLC Customer Care` SMS terms.
+- **Desktop SMS Opt-In Form (`/demo/`, `1280×900`, cookie banner dismissed):** `.impeccable/review/10dlc-demo/1280x900-full.png` — shows unchecked SMS consent checkbox, full disclosure, and Privacy Policy / Terms links.
+- **Mobile SMS Opt-In Form (`/demo/`, `390×844`, cookie banner dismissed):** `.impeccable/review/10dlc-demo/390x844-full.png` — shows mobile form layout with unchecked SMS checkbox and policy links.
+- **Privacy Policy (`/privacy/`, `1280×900`, cookie banner dismissed):** `.impeccable/review/10dlc-privacy/1280x900-full.png` — shows Section 2 (third-party SMS opt-in/consent exclusion) and Section 3 (Bird subprocessor disclosure).
+- **Terms of Service (`/terms/`, `1280×900`, cookie banner dismissed):** `.impeccable/review/10dlc-terms/1280x900-full.png` — shows Section 3 (`Iron & Ink Systems LLC Customer Care` SMS terms).
 
 ---
 
