@@ -27,6 +27,11 @@ const PROCESSORS = [
     purpose: "Customer Relationship Management (CRM) for tracking inquiries and follow-ups.",
   },
   {
+    name: "Bird (MessageBird)",
+    purpose:
+      "Authorized messaging service provider for transactional email delivery (active) and A2P 10DLC customer-care SMS delivery (pending campaign registration and carrier approval). Processes contact and message metadata strictly on our behalf.",
+  },
+  {
     name: "Hostinger Email",
     purpose: "Business email notifications and direct correspondence.",
   },
@@ -50,7 +55,8 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="text-sm text-[var(--muted)]">
-            Effective Date: December 16, 2026 &middot; {BRAND.name} ({BRAND.cityState})
+            Effective Date: December 16, 2026 &middot; Last Updated: December 21, 2026 &middot;{" "}
+            {BRAND.name} ({BRAND.cityState})
           </p>
         </header>
 
@@ -68,13 +74,32 @@ export default function PrivacyPage() {
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">
           <h2 className="font-display text-2xl font-bold uppercase">2. SMS &amp; Marketing Consent</h2>
           <p>
-            SMS and marketing email checkboxes are optional. We never sell, rent, or share your
-            phone number or SMS opt-in consent with third parties for their own marketing. Message
-            frequency varies, and message and data rates may apply. You may opt out of SMS at any
-            time by replying <strong>STOP</strong>, or reply <strong>HELP</strong> for help, or
-            request email removal by contacting{" "}
+            SMS and marketing email checkboxes on our forms are optional, unchecked by default, and
+            independent of one another. Consent to receive SMS messages is not a condition of
+            purchase.
+          </p>
+          <p>
+            <strong>
+              No mobile information, text messaging originator opt-in data, or consent will be
+              shared with, sold to, rented to, or exchanged with any third parties or affiliates for
+              marketing or promotional purposes.
+            </strong>{" "}
+            All the above categories exclude text messaging originator opt-in data and consent;
+            this information will not be shared with any third parties, except for authorized
+            service providers (subprocessors) acting strictly on our behalf to deliver requested
+            communications and maintain compliance records, who are prohibited from using your
+            information for independent purposes.
+          </p>
+          <p>
+            Message frequency varies, and message and data rates may apply. You may opt out of SMS
+            at any time by replying <strong>STOP</strong>, reply <strong>HELP</strong> for
+            assistance, or request email removal by contacting{" "}
             <a href={BRAND.emailHref} className="text-[var(--blue2)] underline">
               {BRAND.email}
+            </a>{" "}
+            or calling{" "}
+            <a href={BRAND.phoneHref} className="text-[var(--blue2)] underline tabular-nums">
+              {BRAND.phoneDisplay}
             </a>
             .
           </p>
