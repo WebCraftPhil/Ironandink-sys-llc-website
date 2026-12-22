@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { BRAND } from "@/lib/constants";
 
 export const metadata: Metadata = {
@@ -16,7 +17,8 @@ export default function TermsPage() {
             Terms of Service
           </h1>
           <p className="text-sm text-[var(--muted)]">
-            Effective Date: December 16, 2026 &middot; {BRAND.name} ({BRAND.cityState})
+            Effective Date: December 16, 2026 &middot; Last Updated: December 21, 2026 &middot;{" "}
+            {BRAND.name} ({BRAND.cityState})
           </p>
         </header>
 
@@ -40,7 +42,47 @@ export default function TermsPage() {
         </section>
 
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">
-          <h2 className="font-display text-2xl font-bold uppercase">3. Acceptable Use</h2>
+          <h2 className="font-display text-2xl font-bold uppercase">
+            3. SMS Messaging Terms (Customer Care)
+          </h2>
+          <p>
+            <strong>Program Name:</strong> Iron &amp; Ink Systems LLC Customer Care. By opting in to
+            SMS on our website forms or through another documented opt-in method, you agree to
+            receive customer-care text messages from {BRAND.name}, including inquiry responses,
+            customer support updates, and consented missed-call follow-ups.
+          </p>
+          <p>
+            <strong>Frequency, Fees &amp; Consent:</strong> Message frequency varies based on your
+            inquiry or support conversation. Message and data rates may apply. Consent to receive
+            SMS messages is optional and is not a condition of purchase.
+          </p>
+          <p>
+            <strong>Opt-Out &amp; Support:</strong> You may opt out at any time by replying{" "}
+            <strong>STOP</strong> to any message. Reply <strong>HELP</strong> for assistance, or
+            contact our customer support team directly at{" "}
+            <a href={BRAND.emailHref} className="text-[var(--blue2)] underline">
+              {BRAND.email}
+            </a>{" "}
+            or{" "}
+            <a href={BRAND.phoneHref} className="text-[var(--blue2)] underline tabular-nums">
+              {BRAND.phoneDisplay}
+            </a>
+            .
+          </p>
+          <p>
+            <strong>Carrier Limitations &amp; Privacy:</strong> Mobile carriers are not liable for
+            delayed or undelivered messages, and delivery is subject to carrier availability and
+            network conditions. For details on how we handle your mobile number and SMS consent,
+            review our{" "}
+            <Link href="/privacy/" className="text-[var(--blue2)] underline">
+              Privacy Policy
+            </Link>
+            .
+          </p>
+        </section>
+
+        <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">
+          <h2 className="font-display text-2xl font-bold uppercase">4. Acceptable Use</h2>
           <p>
             You agree not to submit automated spam, bypass rate limits or Cloudflare Turnstile
             protections, or probe our API endpoints for unauthorized access.
@@ -48,7 +90,7 @@ export default function TermsPage() {
         </section>
 
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">
-          <h2 className="font-display text-2xl font-bold uppercase">4. Governing Law</h2>
+          <h2 className="font-display text-2xl font-bold uppercase">5. Governing Law</h2>
           <p>
             These terms are governed by the laws of the State of New Hampshire, without regard to
             conflict-of-law principles. Questions may be sent to{" "}
