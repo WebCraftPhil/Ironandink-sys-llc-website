@@ -5,7 +5,7 @@ import { BRAND } from "@/lib/constants";
 export const metadata: Metadata = {
   alternates: { canonical: "https://ironandinksystems.com/terms/" },
   title: "Terms of Service",
-  description: `Review the Terms of Service for ${BRAND.name}, covering service scope, billing, SMS messaging rules, and acceptable use.`,
+  description: `Review the Terms of Service for ${BRAND.legalName}, covering service scope, billing, SMS messaging rules, and acceptable use.`,
 };
 
 export default function TermsPage() {
@@ -17,15 +17,15 @@ export default function TermsPage() {
             Terms of Service
           </h1>
           <p className="text-sm text-[var(--muted)]">
-            Effective Date: December 16, 2026 &middot; Last Updated: December 21, 2026 &middot;{" "}
-            {BRAND.name} ({BRAND.cityState})
+            Effective Date: December 16, 2026 &middot; Last Updated: December 22, 2026 &middot;{" "}
+            {BRAND.legalName} ({BRAND.cityState})
           </p>
         </header>
 
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">
           <h2 className="font-display text-2xl font-bold uppercase">1. Website &amp; Diagnostic Use</h2>
           <p>
-            This website provides information about {BRAND.name} services, an interactive Lead
+            This website provides information about {BRAND.legalName} services, an interactive Lead
             Leak Audit tool, and demo scheduling. Audit scores are informational estimates based
             on your responses and do not guarantee specific revenue outcomes.
           </p>
@@ -46,10 +46,11 @@ export default function TermsPage() {
             3. SMS Messaging Terms (Customer Care)
           </h2>
           <p>
-            <strong>Program Name:</strong> Iron &amp; Ink Systems LLC Customer Care. By opting in to
+            <strong>Program Name:</strong> {BRAND.legalName} Customer Care. By opting in to
             SMS on our website forms or through another documented opt-in method, you agree to
-            receive customer-care text messages from {BRAND.name}, including inquiry responses,
-            customer support updates, and consented missed-call follow-ups.
+            receive customer-care text messages from {BRAND.legalName} (delivered through our
+            authorized messaging service providers), including inquiry responses, customer support
+            updates, and consented missed-call follow-ups.
           </p>
           <p>
             <strong>Frequency, Fees &amp; Consent:</strong> Message frequency varies based on your

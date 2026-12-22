@@ -1,5 +1,6 @@
 export const BRAND = {
   name: "Iron & Ink Systems LLC",
+  legalName: "Iron and Ink Systems LLC",
   shortName: "Iron & Ink",
   tagline: "Missed-Call Text-Back & Lead Capture Systems for Local Service Trades",
   cityState: "Manchester, NH",
@@ -11,15 +12,15 @@ export const BRAND = {
   ga4Id: "G-QLW5MJWZ59",
 } as const;
 
-export const CONSENT_VERSION = "v1.3-2026-12-email-sms-audit" as const;
+export const CONSENT_VERSION = "v1.4-2026-12-email-sms-legal-name" as const;
 
 // Exact wording shown next to the optional SMS consent checkbox.
 export const SMS_CONSENT_TEXT =
-  "I agree to receive customer-care texts from Iron & Ink Systems LLC at the mobile number I provided about this inquiry, including a follow-up if I call and you miss me (missed-call text-back). Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase.";
+  "I agree to receive customer-care texts from Iron and Ink Systems LLC at the mobile number I provided about this inquiry, including a follow-up if I call and you miss me (missed-call text-back). Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase.";
 
 // General notice shown below the form.
 export const CONSENT_TEXT =
-  "By submitting this form, you agree to the Iron & Ink Systems LLC Privacy Policy and Terms of Service. SMS consent is optional and applies only if you check the SMS box above.";
+  "By submitting this form, you agree to the Iron and Ink Systems LLC Privacy Policy and Terms of Service. SMS consent is optional and applies only if you check the SMS box above.";
 
 export const EMAIL_MARKETING_CONSENT_TEXT =
   "Keep me updated with occasional product tips and system updates via email (optional).";
