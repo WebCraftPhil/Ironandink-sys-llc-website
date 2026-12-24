@@ -3,7 +3,7 @@
 **Business / Brand:** Iron and Ink Systems LLC (Manchester, NH)  
 **Brand & Business Registration:** Approved with both Bird (preferred provider) and Telnyx (secondary provider)  
 **Bird Campaign Registration Status:** Submitted and pending approval (TCR Campaign ID: `CQGPO0C`)  
-**Telnyx Campaign Registration Status:** Submission status unverified (do not enable live SMS on either provider until campaign approval and number linking are verified)  
+**Telnyx Campaign Registration Status:** Approved (`Customer Care` / `Technology` vertical)  
 **References:**
 - Bird: [Bird 10DLC Registration Guide](https://bird.com/docs/guides/sms/10dlc) &middot; [Bird 10DLC Campaign Registration Docs](https://docs.bird.com/applications/enable-channels/sms/sms-10dlc/campaign-registration)
 - Telnyx: [Telnyx 10DLC Compliance & Submission Guide](https://developers.telnyx.com/docs/messaging/10dlc/compliance-and-submission)
@@ -13,7 +13,7 @@
 ## 1. Campaign Registration Summary & Declarations
 
 - **Primary / Preferred Provider:** Bird (MessageBird) — **Submitted & Pending Approval** (`TCR Campaign ID: CQGPO0C`)
-- **Secondary Provider:** Telnyx — **Submission status unverified**
+- **Secondary Provider:** Telnyx — **Approved** (`Customer Care` / `Technology` vertical)
 - **Use Case:** `Customer Care`
 - **Vertical:** `Technology`
 - **Program Name:** Iron and Ink Systems LLC Customer Care
@@ -77,7 +77,7 @@ Exact examples submitted to Bird (also suitable as proposed examples for Telnyx)
   - **Help:**
     > `Iron and Ink Systems LLC Customer Care: For assistance, email hello@ironandinksystems.com or call (603) 497-7601. Msg & data rates may apply. Reply STOP to opt out.`
 
-### Telnyx (Proposed Configuration — Submission Not Verified)
+### Telnyx (Approved Campaign — Configuration Pending Runtime Verification)
 - **Initial Opt-In Method:** Web-form initial opt-in (`https://ironandinksystems.com/#contact`, `/demo/`, `/lead-leak-audit/`)
 - **Opt-In / Resubscription Keywords:** `START`, `UNSTOP`
 - **Opt-Out Keywords:** `STOP`, `STOPALL`, `UNSUBSCRIBE`, `CANCEL`, `END`, `QUIT`
@@ -134,6 +134,7 @@ Bird's automated campaign reviewer previously flagged two issues on `https://iro
 - [x] **Bird `Customer Care` 10DLC campaign submitted** (TCR Campaign ID `CQGPO0C`; currently **pending approval**).
 - [ ] **Deploy `dev` changes to production (`ironandinksystems.com`)** after review/approval so TCR/carrier reviewers see the updated `/lead-leak-audit/`, `/privacy/`, and `/terms/` pages live.
 - [ ] **Await Bird `CQGPO0C` campaign approval**, link US 10DLC sending number, verify active carrier status, and enable US as a destination country in Bird.
-- [ ] **Submit Telnyx `Customer Care` campaign** (`Technology` vertical) when ready for secondary provider activation, and await approval.
+- [x] **Telnyx `Customer Care` campaign approved** (`Technology` vertical).
+- [ ] **Link US 10DLC sending number** to the approved Telnyx campaign and verify active carrier status.
 - [ ] **Implement and test keyword auto-replies** (`STOP`/`STOPALL`/`UNSUBSCRIBE`/`CANCEL`/`END`/`HELP` on Bird; `START`/`UNSTOP`/`STOP`/`STOPALL`/`UNSUBSCRIBE`/`CANCEL`/`END`/`QUIT`/`HELP` on Telnyx) before enabling live SMS.
 - [ ] **Enforce shared consent and suppression across both providers:** Before dispatching any automated SMS via Bird or Telnyx, n8n / webhook handlers must verify `sms_consent === true` in Supabase and honor opt-out (`STOP`) suppressions synchronized across both Bird and Telnyx so a user who opts out on one provider is immediately suppressed on both.
