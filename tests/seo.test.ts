@@ -8,8 +8,11 @@ describe("SEO configuration", () => {
     expect(indexingMetadata(false)).toEqual({ index: false, follow: true });
     expect(robotsText(true)).toContain("Sitemap: https://ironandinksystems.com/sitemap.xml");
     expect(robotsText(false)).not.toContain("Sitemap:");
-    expect(robotsText(false)).toContain("Allow: /");
-    expect(robotsText(false)).not.toContain("Disallow: /\n");
+    for (const indexable of [true, false]) {
+      const directives = robotsText(indexable).split(/\r?\n/).map(line => line.trim());
+      expect(directives).toContain("Allow: /");
+      expect(directives).not.toContain("Disallow: /");
+    }
   });
   it("lists unique canonical public pages without API routes or staging hosts", () => {
     expect(new Set(PUBLIC_PATHS).size).toBe(PUBLIC_PATHS.length);
@@ -17,7 +20,9 @@ describe("SEO configuration", () => {
     const xml = sitemapXml();
     expect(xml).not.toContain("workers.dev");
     expect(xml).not.toContain("/api/");
-    for (const path of PUBLIC_PATHS) expect(xml).toContain(`<loc>${canonicalUrl(path)}</loc>`);
+    const locs = [...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map(match => match[1]);
+    expect(new Set(locs).size).toBe(locs.length);
+    expect(locs).toEqual(PUBLIC_PATHS.map(canonicalUrl));
   });
   it("uses verified organization details and no private address, reviews, or rating claims", () => {
     const graph = homeStructuredData()["@graph"];
