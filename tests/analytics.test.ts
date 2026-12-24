@@ -76,4 +76,19 @@ describe("sanitizeAnalyticsParams", () => {
       score_band: "moderate",
     });
   });
+
+  it("strips SMS and marketing consent answers so opt-in data never reaches analytics", () => {
+    const clean = sanitizeAnalyticsParams({
+      source_page: "home",
+      has_phone: true,
+      sms_consent: true,
+      marketing_consent: false,
+      SMS_Consent: true,
+    });
+
+    expect(clean).toEqual({
+      source_page: "home",
+      has_phone: true,
+    });
+  });
 });

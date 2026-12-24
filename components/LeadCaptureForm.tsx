@@ -212,8 +212,6 @@ export function LeadCaptureForm({
       trackConversion("lead_form_submitted", {
         source_page: sourcePage,
         has_phone: Boolean(phone.trim()),
-        sms_consent: smsConsent,
-        marketing_consent: marketingConsent,
       });
 
       succeeded = true;

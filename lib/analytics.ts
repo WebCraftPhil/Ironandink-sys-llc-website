@@ -83,6 +83,10 @@ const PII_KEYS = new Set([
   "ip_address",
   "submission_id",
   "user_agent",
+  // SMS and email opt-in answers stay out of analytics. The privacy policy says
+  // text messaging opt-in data and consent are not shared with third parties.
+  "sms_consent",
+  "marketing_consent",
 ]);
 
 export type AnalyticsParamValue = string | number | boolean;
