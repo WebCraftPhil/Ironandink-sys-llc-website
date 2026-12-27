@@ -103,19 +103,33 @@ export function CookieConsent() {
 
   return (
     <>
-      {consent?.analytics && ga4Id ? (
+      {consent?.analytics ? (
         <>
+          {ga4Id ? (
+            <>
+              <Script
+                src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4Id)}`}
+                strategy="afterInteractive"
+              />
+              <Script id="ga4-init" strategy="afterInteractive">
+                {`
+                  window.dataLayer = window.dataLayer || [];
+                  function gtag(){dataLayer.push(arguments);}
+                  gtag('js', new Date());
+                  gtag('consent', 'default', { analytics_storage: 'granted' });
+                  gtag('config', '${ga4Id}', { anonymize_ip: true });
+                `}
+              </Script>
+            </>
+          ) : null}
           <Script
-            src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4Id)}`}
+            id="klaviyo-onsite"
+            src="https://static.klaviyo.com/onsite/js/UmXCi5/klaviyo.js?company_id=UmXCi5"
             strategy="afterInteractive"
           />
-          <Script id="ga4-init" strategy="afterInteractive">
+          <Script id="klaviyo-init" strategy="afterInteractive">
             {`
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('consent', 'default', { analytics_storage: 'granted' });
-              gtag('config', '${ga4Id}', { anonymize_ip: true });
+              !function(){if(!window.klaviyo){window._klOnsite=window._klOnsite||[];try{window.klaviyo=new Proxy({},{get:function(n,i){return"push"===i?function(){var n;(n=window._klOnsite).push.apply(n,arguments)}:function(){for(var n=arguments.length,o=new Array(n),w=0;w<n;w++)o[w]=arguments[w];var t="function"==typeof o[o.length-1]?o.pop():void 0,e=new Promise((function(n){window._klOnsite.push([i].concat(o,[function(i){t&&t(i),n(i)}]))}));return e}}})}catch(n){window.klaviyo=window.klaviyo||[],window.klaviyo.push=function(){var n;(n=window._klOnsite).push.apply(n,arguments)}}}}();
             `}
           </Script>
         </>
@@ -133,8 +147,9 @@ export function CookieConsent() {
               </p>
               <p>
                 We use strictly necessary security checks (Cloudflare Turnstile) to protect our
-                forms from spam. Optional Google Analytics (GA4) only loads if you accept
-                analytics cookies, and you can withdraw consent anytime. Read our{" "}
+                forms from spam. Optional analytics and onsite marketing tracking (Google Analytics
+                and Klaviyo) only load if you accept analytics cookies, and you can withdraw consent
+                anytime. Read our{" "}
                 <Link
                   href="/cookies/"
                   className="underline decoration-[var(--blue)] underline-offset-4 hover:text-[var(--blue)]"

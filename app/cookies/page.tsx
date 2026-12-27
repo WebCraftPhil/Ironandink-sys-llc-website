@@ -32,11 +32,12 @@ export default function CookiesPage() {
 
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">
           <h2 className="font-display text-2xl font-bold uppercase">
-            2. Optional Google Analytics 4 ({BRAND.ga4Id})
+            2. Optional Analytics &amp; Onsite Tracking (GA4 {BRAND.ga4Id} &amp; Klaviyo)
           </h2>
           <p>
             Google Analytics 4 (<code className="rounded bg-[var(--paper)] px-1.5 py-0.5">{BRAND.ga4Id}</code>)
-            is <strong>disabled by default</strong> and only loads after you click{" "}
+            and Klaviyo onsite tracking (<code className="rounded bg-[var(--paper)] px-1.5 py-0.5">UmXCi5</code>)
+            are <strong>disabled by default</strong> and only load after you click{" "}
             <strong>Accept Analytics</strong> in our consent banner. Legacy Termly, Meta Pixel,
             and LeadConnector tracking scripts have been completely removed.
           </p>
