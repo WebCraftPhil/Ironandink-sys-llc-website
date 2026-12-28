@@ -51,6 +51,34 @@ const PROCESSORS = [
   },
 ];
 
+const SOCIAL_MEDIA_PROVIDERS = [
+  {
+    name: "Postiz (Self-Hosted at postiz.pglabs.cloud) — Active (LinkedIn Connection Planned)",
+    purpose:
+      "Self-hosted social media management and scheduling platform operated by Iron & Ink Systems LLC. Intended to manage OAuth authorization, schedule human-approved posts, and retrieve permitted analytics once LinkedIn API access is connected.",
+  },
+  {
+    name: "n8n (Self-Hosted on Hostinger VPS) — Active",
+    purpose:
+      "Internal workflow automation used to orchestrate marketing content generation and route drafts for human creative review.",
+  },
+  {
+    name: "OpenAI — Active (Internal Content Drafting Only)",
+    purpose:
+      "Generates draft marketing copy and graphics from internal brand guidelines, marketing objectives, content briefs, and creative assets. Receives no LinkedIn API data, member information, access tokens, or engagement analytics.",
+  },
+  {
+    name: "Telegram — Active (Internal Human Approval)",
+    purpose:
+      "Internal review and approval channel used by Iron & Ink Systems LLC personnel to inspect, edit, and explicitly approve AI-generated drafts before scheduling.",
+  },
+  {
+    name: "LinkedIn (Community Management API) — Planned",
+    purpose:
+      "Target social platform for publishing approved content to our authorized business accounts and retrieving permitted organization-level engagement analytics.",
+  },
+];
+
 export default function PrivacyPage() {
   return (
     <div className="bg-[var(--paper)] py-12 sm:py-16">
@@ -60,7 +88,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="text-sm text-[var(--muted)]">
-            Effective Date: December 16, 2026 &middot; Last Updated: December 22, 2026 &middot;{" "}
+            Effective Date: December 16, 2026 &middot; Last Updated: December 28, 2026 &middot;{" "}
             {BRAND.legalName} ({BRAND.cityState})
           </p>
         </header>
@@ -134,8 +162,134 @@ export default function PrivacyPage() {
           </p>
         </section>
 
+        <section className="space-y-4 text-sm leading-relaxed text-[var(--ink)]">
+          <h2 className="font-display text-2xl font-bold uppercase">
+            4. Social Media Integrations
+          </h2>
+          <p>
+            {BRAND.legalName} operates internal marketing automation and social media publishing
+            tools to manage our own authorized business social media accounts. Our internal
+            content-drafting and human-approval workflow is <strong>currently active</strong>,
+            while our direct integration with the LinkedIn Community Management API is{" "}
+            <strong>planned</strong> and not yet active in production.
+          </p>
+
+          <div className="space-y-2">
+            <h3 className="font-semibold text-[var(--ink)]">
+              Scope &amp; Prohibited Activities
+            </h3>
+            <p>
+              Our planned LinkedIn integration is strictly limited to managing authorized{" "}
+              {BRAND.legalName} business accounts and LinkedIn Organization Pages. We do{" "}
+              <strong>not</strong> engage in unauthorized data scraping, automated unsolicited
+              messaging (spam or bulk direct messages), artificial engagement automation, or
+              selling, renting, or brokering LinkedIn member data.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="font-semibold text-[var(--ink)]">
+              OAuth Authentication &amp; Account Authorization (Planned)
+            </h3>
+            <p>
+              When enabled, our LinkedIn integration will use standard OAuth 2.0 authorization
+              initiated by an authorized {BRAND.legalName} administrator to connect our business
+              accounts. Only the permissions explicitly granted during OAuth authorization will be
+              used.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="font-semibold text-[var(--ink)]">
+              Publishing Approved Content (Active Workflow; LinkedIn Publishing Planned)
+            </h3>
+            <p>
+              Our internal marketing workflow uses self-hosted n8n and OpenAI to draft marketing
+              copy and graphics from internal brand guidelines, marketing objectives, content
+              briefs, and creative assets. All AI-generated content undergoes mandatory human
+              creative review and requires explicit human approval through Telegram before it is
+              scheduled for publication. Once our LinkedIn integration is active, only
+              human-approved content will be scheduled and published to our authorized business
+              accounts via our self-hosted Postiz instance (
+              <code className="rounded bg-[var(--paper)] px-1.5 py-0.5">postiz.pglabs.cloud</code>
+              ).
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="font-semibold text-[var(--ink)]">
+              Permitted Engagement Analytics &amp; AI Restrictions (Planned)
+            </h3>
+            <p>
+              Once connected, we plan to retrieve permitted engagement and performance analytics
+              (such as post impressions, reactions, comments, and clicks) for our authorized
+              business accounts in accordance with LinkedIn&rsquo;s API Terms of Use and Developer
+              AI Policy. For the initial LinkedIn integration,{" "}
+              <strong>
+                no LinkedIn API data, member information, access tokens, or engagement analytics
+                will be sent to OpenAI or any other AI provider
+              </strong>
+              , nor used to train or fine-tune artificial intelligence or machine learning models.
+              Any future analytics workflows involving AI tools will undergo a separate compliance
+              review against LinkedIn&rsquo;s applicable developer policies prior to
+              implementation.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="font-semibold text-[var(--ink)]">
+              Secure Handling of Access Tokens (Planned)
+            </h3>
+            <p>
+              When the LinkedIn integration is enabled, OAuth access and refresh tokens will be
+              stored within our self-hosted Postiz instance (
+              <code className="rounded bg-[var(--paper)] px-1.5 py-0.5">postiz.pglabs.cloud</code>
+              ) on infrastructure operated by {BRAND.legalName}. Token storage and access controls
+              depend on our self-hosted Postiz deployment configuration, which we intend to limit
+              to authorized {BRAND.legalName} administrators over HTTPS. {BRAND.legalName} commits
+              to using any connected OAuth tokens solely for authorized publishing and permitted
+              analytics operations and will not share them with AI providers or unauthorized third
+              parties.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="font-semibold text-[var(--ink)]">
+              Service Providers Involved in Social Media Management
+            </h3>
+            <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] bg-[var(--paper)]">
+              {SOCIAL_MEDIA_PROVIDERS.map((proc) => (
+                <li key={proc.name} className="p-4">
+                  <p className="font-semibold text-[var(--ink)]">{proc.name}</p>
+                  <p className="mt-1 text-[var(--muted)]">{proc.purpose}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="font-semibold text-[var(--ink)]">
+              Revocation of Access, Retention &amp; Deletion
+            </h3>
+            <p>
+              Authorized account administrators may revoke LinkedIn application access at any time
+              through LinkedIn&rsquo;s account settings (Permitted Services / Authorized Apps) or
+              by disconnecting the channel within our self-hosted Postiz instance. Revoking access
+              on LinkedIn prevents further authorized API calls using that grant. We intend to
+              retain social media OAuth credentials and any retrieved permitted analytics only as
+              long as needed to operate our authorized business account management and meet
+              applicable platform requirements; we do not currently publish a fixed automated
+              retention schedule. Upon account disconnection, access revocation, or a verified
+              deletion request submitted via our contact details below, {BRAND.legalName} commits
+              to administratively removing active OAuth credentials and stored integration records
+              from our self-hosted systems where within our administrative control, subject to
+              standard infrastructure backups or legal retention obligations.
+            </p>
+          </div>
+        </section>
+
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">
-          <h2 className="font-display text-2xl font-bold uppercase">4. Your Rights &amp; Contact</h2>
+          <h2 className="font-display text-2xl font-bold uppercase">5. Your Rights &amp; Contact</h2>
           <p>
             You may request access to, correction of, or deletion of your personal information at
             any time by emailing{" "}
