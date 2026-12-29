@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { BRAND } from "@/lib/constants";
 
-export function SiteFooter() {
+export function SiteFooter({ showBlog }: { showBlog: boolean }) {
   return (
     <footer className="border-t border-slate-800 bg-[var(--ink)] text-slate-300">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4">
@@ -57,6 +57,7 @@ export function SiteFooter() {
                 All services
               </Link>
             </li>
+            {showBlog && <li><Link href="/blog/" className="hover:text-[var(--white)]">Blog &amp; practical guides</Link></li>}
             <li>
               <Link href="/pricing/" className="hover:text-[var(--white)]">
                 Pricing &amp; Plans

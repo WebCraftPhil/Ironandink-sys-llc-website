@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { articleHref, publicArticles, type BlogArticle } from "@/lib/blog";
 import { BRAND } from "@/lib/constants";
 import { SERVICES, serviceHref, type ServiceContent } from "@/lib/services";
 
@@ -18,6 +20,7 @@ export function indexingMetadata(indexable: boolean) {
 export const PUBLIC_PATHS = [
   "/", "/services/", ...SERVICES.map(({ slug }) => serviceHref(slug)),
   "/pricing/", "/demo/", "/lead-leak-audit/", "/review-calculator/", "/privacy/", "/terms/", "/cookies/",
+  ...(publicArticles().length ? ["/blog/", ...publicArticles().map(article => articleHref(article.slug))] : []),
 ];
 
 export function robotsText(indexable: boolean): string {
@@ -118,4 +121,48 @@ export function serviceDirectoryStructuredData() {
 // Escape HTML-sensitive characters; no user-generated values are inserted here.
 export function serializeJsonLd(data: object): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
+export function articleMetadata(article: BlogArticle, indexable: boolean): Metadata {
+  const url = canonicalUrl(articleHref(article.slug));
+  const image = article.image ? canonicalUrl(article.image) : canonicalUrl("/images/iron-ink-logo.webp");
+  const images = [{ url: image, alt: article.imageAlt ?? BRAND.name }];
+  return {
+    title: article.title,
+    description: article.description,
+    alternates: { canonical: url },
+    robots: indexingMetadata(indexable && article.status === "published"),
+    openGraph: {
+      type: "article", title: article.title, description: article.description,
+      url, siteName: BRAND.name, images,
+      ...(article.publishedOn ? { publishedTime: article.publishedOn } : {}),
+    },
+    twitter: { card: "summary_large_image", title: article.title, description: article.description, images: [image] },
+  };
+}
+
+export function articleStructuredData(article: BlogArticle) {
+  const url = canonicalUrl(articleHref(article.slug));
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BlogPosting", "@id": url + "#article",
+        headline: article.title, description: article.description, url,
+        mainEntityOfPage: url, datePublished: article.publishedOn,
+        author: { "@type": "Organization", "@id": organizationId, name: BRAND.name, url: SITE_URL },
+        publisher: { "@type": "Organization", "@id": organizationId, name: BRAND.name, logo: { "@type": "ImageObject", url: canonicalUrl("/images/iron-ink-logo.webp") } },
+        ...(article.image ? { image: canonicalUrl(article.image) } : {}),
+        inLanguage: "en-US",
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: canonicalUrl("/") },
+          { "@type": "ListItem", position: 2, name: "Blog", item: canonicalUrl("/blog/") },
+          { "@type": "ListItem", position: 3, name: article.title, item: url },
+        ],
+      },
+    ],
+  };
 }

@@ -13,8 +13,9 @@ const NAV_LINKS = [
   { href: "/demo/", label: "Book Demo" },
 ];
 
-export function SiteHeader() {
+export function SiteHeader({ showBlog }: { showBlog: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const links = showBlog ? [...NAV_LINKS.slice(0, 2), { href: "/blog/", label: "Blog" }, ...NAV_LINKS.slice(2)] : NAV_LINKS;
 
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--white)]/95 backdrop-blur-sm">
@@ -41,8 +42,8 @@ export function SiteHeader() {
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-6 md:flex" aria-label="Main navigation">
-          {NAV_LINKS.map((item) => (
+        <nav className="hidden items-center gap-6 xl:flex" aria-label="Main navigation">
+          {links.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -53,7 +54,7 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 xl:flex">
           <a
             href={BRAND.phoneHref}
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--navy)] tabular-nums transition hover:text-[var(--blue2)]"
@@ -72,7 +73,7 @@ export function SiteHeader() {
         <button
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
-          className="inline-flex items-center justify-center rounded-lg border border-[var(--line)] p-2 text-[var(--ink)] md:hidden"
+          className="inline-flex items-center justify-center rounded-lg border border-[var(--line)] p-2 text-[var(--ink)] xl:hidden"
           aria-expanded={menuOpen}
           aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
         >
@@ -81,9 +82,9 @@ export function SiteHeader() {
       </div>
 
       {menuOpen ? (
-        <div className="border-t border-[var(--line)] bg-[var(--white)] px-4 py-4 md:hidden">
+        <div className="border-t border-[var(--line)] bg-[var(--white)] px-4 py-4 xl:hidden">
           <nav className="flex flex-col gap-3" aria-label="Mobile navigation">
-            {NAV_LINKS.map((item) => (
+            {links.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}

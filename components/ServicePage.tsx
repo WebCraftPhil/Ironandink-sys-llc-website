@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { JsonLd } from "@/components/JsonLd";
-import { serviceStructuredData } from "@/lib/seo";
+import { articleHref, visibleArticles } from "@/lib/blog";
+import { IS_INDEXABLE, serviceStructuredData } from "@/lib/seo";
 import { ArrowRight } from "lucide-react";
 import { getService, serviceHref, type ServiceContent } from "@/lib/services";
 
 export function ServicePage({ service }: { service: ServiceContent }) {
+  const relatedArticles = visibleArticles(IS_INDEXABLE).filter(article => article.service === service.slug);
   return (
     <div>
       <JsonLd data={serviceStructuredData(service)} />
@@ -53,6 +55,16 @@ export function ServicePage({ service }: { service: ServiceContent }) {
             ))}
           </dl>
         </section>
+        {relatedArticles.length > 0 && (
+          <section className="mt-12">
+            <h2 className="font-display text-3xl font-bold uppercase">Practical guides</h2>
+            <ul className="mt-4 space-y-3">
+              {relatedArticles.map(article => (
+                <li key={article.slug}><Link href={articleHref(article.slug)} className="font-semibold text-[var(--blue2)] hover:underline">{article.title}</Link>{article.status === "preview" && <span className="ml-2 text-sm text-[var(--muted)]">(staging preview)</span>}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section className="mt-12">
           <h2 className="font-display text-3xl font-bold uppercase">Related services</h2>
           <ul className="mt-4 flex flex-wrap gap-4">

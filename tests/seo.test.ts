@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalUrl, homeStructuredData, indexingMetadata, PUBLIC_PATHS, robotsText, serializeJsonLd, serviceDirectoryStructuredData, serviceStructuredData, sitemapXml } from "@/lib/seo";
+import { publicArticles } from "@/lib/blog";
 import { SERVICES } from "@/lib/services";
 
 describe("SEO configuration", () => {
@@ -13,7 +14,8 @@ describe("SEO configuration", () => {
   });
   it("lists unique canonical public pages without API routes or staging hosts", () => {
     expect(new Set(PUBLIC_PATHS).size).toBe(PUBLIC_PATHS.length);
-    expect(PUBLIC_PATHS).toHaveLength(14);
+    const published = publicArticles();
+    expect(PUBLIC_PATHS).toHaveLength(14 + (published.length ? published.length + 1 : 0));
     const xml = sitemapXml();
     expect(xml).not.toContain("workers.dev");
     expect(xml).not.toContain("/api/");

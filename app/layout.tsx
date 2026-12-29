@@ -3,6 +3,7 @@ import "./globals.css";
 import { CookieConsent } from "@/components/CookieConsent";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { visibleArticles } from "@/lib/blog";
 import { BRAND } from "@/lib/constants";
 import { SITE_URL, indexingMetadata, IS_INDEXABLE } from "@/lib/seo";
 
@@ -25,6 +26,7 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const showBlog = visibleArticles(IS_INDEXABLE).length > 0;
   return (
     <html lang="en">
       <head>
@@ -36,9 +38,9 @@ export default function RootLayout({
         />
       </head>
       <body className="flex min-h-screen flex-col bg-[var(--paper)] text-[var(--ink)]">
-        <SiteHeader />
+        <SiteHeader showBlog={showBlog} />
         <main className="flex-1">{children}</main>
-        <SiteFooter />
+        <SiteFooter showBlog={showBlog} />
         <CookieConsent />
       </body>
     </html>
