@@ -1,11 +1,13 @@
 "use client";
 
 import Script from "next/script";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   CONSENT_STORAGE_KEY,
   grantGa4Tracking,
+  getCampaignAttribution,
   parseAnalyticsConsent,
   parseConsentStorageChange,
   persistAnalyticsConsentSafely,
@@ -13,10 +15,22 @@ import {
 } from "@/lib/analytics";
 import { BRAND } from "@/lib/constants";
 
+declare const __IRONINK_INDEXABLE__: boolean;
+const loadProductionKlaviyo = typeof __IRONINK_INDEXABLE__ !== "undefined" && __IRONINK_INDEXABLE__;
+
 export interface ConsentState {
   essential: true;
   analytics: boolean;
   updatedAt: string;
+}
+
+function CampaignRouteCapture() {
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  useEffect(() => {
+    getCampaignAttribution();
+  }, [pathname, search]);
+  return null;
 }
 
 export function CookieConsent() {
@@ -34,11 +48,14 @@ export function CookieConsent() {
       if (valid) {
         setConsent(valid);
         setBannerOpen(false);
-        if (!valid.analytics) revokeGa4Tracking(ga4Id);
+        if (valid.analytics) grantGa4Tracking(ga4Id);
+        else revokeGa4Tracking(ga4Id);
       } else {
+        revokeGa4Tracking(ga4Id);
         setBannerOpen(true);
       }
     } catch {
+      revokeGa4Tracking(ga4Id);
       setBannerOpen(true);
     } finally {
       setLoaded(true);
@@ -103,6 +120,7 @@ export function CookieConsent() {
 
   return (
     <>
+      <Suspense fallback={null}><CampaignRouteCapture /></Suspense>
       {consent?.analytics ? (
         <>
           {ga4Id ? (
@@ -122,6 +140,7 @@ export function CookieConsent() {
               </Script>
             </>
           ) : null}
+          {loadProductionKlaviyo ? <>
           <Script
             id="klaviyo-onsite"
             src="https://static.klaviyo.com/onsite/js/UmXCi5/klaviyo.js?company_id=UmXCi5"
@@ -132,6 +151,7 @@ export function CookieConsent() {
               !function(){if(!window.klaviyo){window._klOnsite=window._klOnsite||[];try{window.klaviyo=new Proxy({},{get:function(n,i){return"push"===i?function(){var n;(n=window._klOnsite).push.apply(n,arguments)}:function(){for(var n=arguments.length,o=new Array(n),w=0;w<n;w++)o[w]=arguments[w];var t="function"==typeof o[o.length-1]?o.pop():void 0,e=new Promise((function(n){window._klOnsite.push([i].concat(o,[function(i){t&&t(i),n(i)}]))}));return e}}})}catch(n){window.klaviyo=window.klaviyo||[],window.klaviyo.push=function(){var n;(n=window._klOnsite).push.apply(n,arguments)}}}}();
             `}
           </Script>
+          </> : null}
         </>
       ) : null}
 
