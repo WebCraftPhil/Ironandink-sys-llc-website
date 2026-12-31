@@ -5,6 +5,7 @@ import Script from "next/script";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { trackConversion } from "@/lib/analytics";
+import { serializeLeadSubmission } from "@/lib/lead-client";
 import { BRAND, CONSENT_TEXT, EMAIL_MARKETING_CONSENT_TEXT, SMS_CONSENT_TEXT } from "@/lib/constants";
 import type { AuditBreakdownItem, LeadSourcePage } from "@/lib/lead-schema";
 
@@ -155,15 +156,10 @@ export function LeadCaptureForm({
     let succeeded = false;
 
     try {
-      const params =
-        typeof window !== "undefined"
-          ? new URLSearchParams(window.location.search)
-          : null;
-
       const res = await fetch("/api/lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: serializeLeadSubmission({
           submission_id: requestSubmissionId,
           source_page: sourcePage,
           first_name: firstName,
@@ -181,9 +177,6 @@ export function LeadCaptureForm({
           turnstile_action: turnstileAction,
           audit_score: auditScore,
           audit_breakdown: auditBreakdown,
-          utm_source: params?.get("utm_source") ?? undefined,
-          utm_medium: params?.get("utm_medium") ?? undefined,
-          utm_campaign: params?.get("utm_campaign") ?? undefined,
         }),
       });
 

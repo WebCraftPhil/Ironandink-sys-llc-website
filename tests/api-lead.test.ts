@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handleLeadRetryPost } from "@/app/api/lead/retry/route";
 import { handleLeadPost, type LeadRouteEnv } from "@/app/api/lead/route";
 import { CONSENT_TEXT, CONSENT_VERSION, SMS_CONSENT_TEXT } from "@/lib/constants";
+import { validateLeadPayload } from "@/lib/lead-schema";
 import { SlidingWindowRateLimiter } from "@/lib/rate-limit";
 import { CLOUDFLARE_TEST_SECRET, verifyTurnstileToken } from "@/lib/turnstile";
 
@@ -47,6 +48,15 @@ function makeRequest(body: unknown, ip = "203.0.113.50"): Request {
 }
 
 describe("POST /api/lead", () => {
+  it("drops invalid campaign fields at the API boundary without rejecting the lead", () => {
+    const validated = validateLeadPayload(makePayload({
+      utm_source: "person@example.com", utm_medium: "https://example.com", utm_campaign: "a".repeat(101),
+    }));
+    expect(validated.ok).toBe(true);
+    if (validated.ok) expect(validated.data).toMatchObject({ utm_source: undefined, utm_medium: undefined, utm_campaign: undefined });
+    const valid = validateLeadPayload(makePayload({ utm_source: "meta", utm_medium: "paid_social", utm_campaign: "founding-clients" }));
+    expect(valid.ok && valid.data).toMatchObject({ utm_source: "meta", utm_medium: "paid_social", utm_campaign: "founding-clients" });
+  });
   it("preserves pending delivery state when webhook configuration is missing", async () => {
     const patches: Array<Record<string, unknown>> = [];
     const mockFetch: typeof fetch = async (input, init) => {
@@ -81,6 +91,7 @@ describe("POST /api/lead", () => {
   it("persists and atomically claims before forwarding to n8n with Idempotency-Key and retries", async () => {
     const calls: Array<{ url: string; method: string; headers: Headers; body?: string }> = [];
     let n8nCalls = 0;
+    const campaign = { utm_source: "facebook", utm_medium: "paid_social", utm_campaign: "founding-clients" };
 
     const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -119,6 +130,7 @@ describe("POST /api/lead", () => {
             id: "lead-row-1",
             submission_id: "22222222-2222-4222-8222-222222222222",
             source_page: "home",
+            ...campaign,
             status: "processing",
             processing_started_at: "2026-12-16T21:00:00.000Z",
             retry_count: 0,
@@ -149,7 +161,7 @@ describe("POST /api/lead", () => {
       throw new Error(`Unexpected fetch URL: ${url}`);
     };
 
-    const res = await handleLeadPost(makeRequest(makePayload()), {
+    const res = await handleLeadPost(makeRequest(makePayload(campaign)), {
       env: TEST_ENV,
       rateLimiter: new SlidingWindowRateLimiter({ limit: 5, windowMs: 60_000 }),
       fetchImpl: mockFetch,
@@ -174,6 +186,7 @@ describe("POST /api/lead", () => {
     expect(firstN8nIdx).toBeGreaterThan(claimIdx);
 
     const inserted = JSON.parse(calls[supabasePostIdx].body ?? "{}");
+    expect(inserted).toMatchObject(campaign);
     expect(inserted.consent_version).toBe(CONSENT_VERSION);
     expect(inserted.consent_text).toContain("SMS checkbox (checked):");
     expect(inserted.consent_text).toContain("Email marketing checkbox (checked):");
@@ -187,6 +200,7 @@ describe("POST /api/lead", () => {
       "22222222-2222-4222-8222-222222222222",
     );
     const n8nBody = JSON.parse(calls[firstN8nIdx].body ?? "{}") as Record<string, unknown>;
+    expect(n8nBody).toMatchObject(campaign);
     expect(n8nBody.submissionId).toBe("22222222-2222-4222-8222-222222222222");
     expect(n8nBody.firstName).toBe("Alex");
     expect(n8nBody.emailMarketingConsent).toBe(true);

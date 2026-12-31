@@ -41,6 +41,12 @@ export default function CookiesPage() {
             <strong>Accept Analytics</strong> in our consent banner. Legacy Termly, Meta Pixel,
             and LeadConnector tracking scripts have been completely removed.
           </p>
+          <p>
+            With analytics consent, campaign source, medium and campaign name may be retained
+            in this browser tab for the session and included with a lead form submission to
+            measure which campaigns generate inquiries. Withdrawing analytics consent clears
+            this campaign storage; it does not affect your ability to submit a form.
+          </p>
         </section>
 
         <section className="space-y-3 text-sm leading-relaxed text-[var(--ink)]">
