@@ -1,11 +1,13 @@
 "use client";
 
 import Script from "next/script";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   CONSENT_STORAGE_KEY,
   grantGa4Tracking,
+  getCampaignAttribution,
   parseAnalyticsConsent,
   parseConsentStorageChange,
   persistAnalyticsConsentSafely,
@@ -17,6 +19,15 @@ export interface ConsentState {
   essential: true;
   analytics: boolean;
   updatedAt: string;
+}
+
+function CampaignRouteCapture() {
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  useEffect(() => {
+    getCampaignAttribution();
+  }, [pathname, search]);
+  return null;
 }
 
 export function CookieConsent() {
@@ -34,11 +45,14 @@ export function CookieConsent() {
       if (valid) {
         setConsent(valid);
         setBannerOpen(false);
-        if (!valid.analytics) revokeGa4Tracking(ga4Id);
+        if (valid.analytics) grantGa4Tracking(ga4Id);
+        else revokeGa4Tracking(ga4Id);
       } else {
+        revokeGa4Tracking(ga4Id);
         setBannerOpen(true);
       }
     } catch {
+      revokeGa4Tracking(ga4Id);
       setBannerOpen(true);
     } finally {
       setLoaded(true);
@@ -103,6 +117,7 @@ export function CookieConsent() {
 
   return (
     <>
+      <Suspense fallback={null}><CampaignRouteCapture /></Suspense>
       {consent?.analytics && ga4Id ? (
         <>
           <Script

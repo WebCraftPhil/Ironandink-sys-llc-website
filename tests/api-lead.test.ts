@@ -81,6 +81,7 @@ describe("POST /api/lead", () => {
   it("persists and atomically claims before forwarding to n8n with Idempotency-Key and retries", async () => {
     const calls: Array<{ url: string; method: string; headers: Headers; body?: string }> = [];
     let n8nCalls = 0;
+    const campaign = { utm_source: "facebook", utm_medium: "paid_social", utm_campaign: "founding-clients" };
 
     const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -119,6 +120,7 @@ describe("POST /api/lead", () => {
             id: "lead-row-1",
             submission_id: "22222222-2222-4222-8222-222222222222",
             source_page: "home",
+            ...campaign,
             status: "processing",
             processing_started_at: "2026-12-16T21:00:00.000Z",
             retry_count: 0,
@@ -149,7 +151,7 @@ describe("POST /api/lead", () => {
       throw new Error(`Unexpected fetch URL: ${url}`);
     };
 
-    const res = await handleLeadPost(makeRequest(makePayload()), {
+    const res = await handleLeadPost(makeRequest(makePayload(campaign)), {
       env: TEST_ENV,
       rateLimiter: new SlidingWindowRateLimiter({ limit: 5, windowMs: 60_000 }),
       fetchImpl: mockFetch,
@@ -174,6 +176,7 @@ describe("POST /api/lead", () => {
     expect(firstN8nIdx).toBeGreaterThan(claimIdx);
 
     const inserted = JSON.parse(calls[supabasePostIdx].body ?? "{}");
+    expect(inserted).toMatchObject(campaign);
     expect(inserted.consent_version).toBe(CONSENT_VERSION);
     expect(inserted.consent_text).toContain("SMS checkbox (checked):");
     expect(inserted.consent_text).toContain("Email marketing checkbox (checked):");
@@ -187,6 +190,7 @@ describe("POST /api/lead", () => {
       "22222222-2222-4222-8222-222222222222",
     );
     const n8nBody = JSON.parse(calls[firstN8nIdx].body ?? "{}") as Record<string, unknown>;
+    expect(n8nBody).toMatchObject(campaign);
     expect(n8nBody.submissionId).toBe("22222222-2222-4222-8222-222222222222");
     expect(n8nBody.firstName).toBe("Alex");
     expect(n8nBody.emailMarketingConsent).toBe(true);

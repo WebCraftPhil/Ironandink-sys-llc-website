@@ -109,8 +109,82 @@ export function hasAnalyticsConsent(): boolean {
   }
 }
 
+export const CAMPAIGN_STORAGE_KEY = "ironink_campaign_attribution_v1";
+const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign"] as const;
+type CampaignAttribution = Partial<Record<(typeof CAMPAIGN_KEYS)[number], string>>;
+let campaignBlocked = false;
+
+// Campaign tags must be short, non-personal slugs, not emails, URLs or free text.
+function cleanCampaign(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return /^[A-Za-z0-9][A-Za-z0-9._~+-]{0,99}$/.test(value) ? value : undefined;
+}
+
+function clearCampaignAttribution(): void {
+  try {
+    window.sessionStorage.removeItem(CAMPAIGN_STORAGE_KEY);
+  } catch {
+    // Storage may be unavailable; never block the form.
+  }
+}
+
+/** Capture the latest tagged visit, or return the current tab's consent-bound campaign. */
+export function getCampaignAttribution(): CampaignAttribution {
+  if (typeof window === "undefined") return {};
+  let consent: AnalyticsConsent | null = null;
+  try {
+    consent = parseAnalyticsConsent(window.localStorage.getItem(CONSENT_STORAGE_KEY));
+  } catch {
+    // Fail closed.
+  }
+  if (campaignBlocked || !consent?.analytics) {
+    clearCampaignAttribution();
+    return {};
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  if (CAMPAIGN_KEYS.some((key) => params.has(key))) {
+    const campaign: CampaignAttribution = {};
+    for (const key of CAMPAIGN_KEYS) {
+      const value = cleanCampaign(params.get(key));
+      if (value !== undefined) campaign[key] = value;
+    }
+    // Replace the entire tuple, even if a new campaign supplies only one tag.
+    clearCampaignAttribution();
+    if (Object.keys(campaign).length) {
+      try {
+        window.sessionStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify({
+          consentUpdatedAt: consent.updatedAt, campaign,
+        }));
+      } catch {
+        // A tagged form page can still submit its current values.
+      }
+    }
+    return campaign;
+  }
+
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(CAMPAIGN_STORAGE_KEY) ?? "null");
+    if (stored?.consentUpdatedAt === consent.updatedAt && stored.campaign) {
+      const campaign: CampaignAttribution = {};
+      for (const key of CAMPAIGN_KEYS) {
+        const value = cleanCampaign(stored.campaign[key]);
+        if (value !== undefined) campaign[key] = value;
+      }
+      return campaign;
+    }
+  } catch {
+    // Malformed or inaccessible storage is not attribution.
+  }
+  clearCampaignAttribution();
+  return {};
+}
+
 export function revokeGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim() ?? ""): void {
   if (typeof window === "undefined") return;
+
+  campaignBlocked = true;
+  clearCampaignAttribution();
 
   const win = window as unknown as Record<string, unknown> & {
     gtag?: (...args: unknown[]) => void;
@@ -145,6 +219,8 @@ export function revokeGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim()
 
 export function grantGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim() ?? ""): void {
   if (typeof window === "undefined") return;
+  campaignBlocked = false;
+  getCampaignAttribution();
   const win = window as unknown as Record<string, unknown> & {
     gtag?: (...args: unknown[]) => void;
   };
