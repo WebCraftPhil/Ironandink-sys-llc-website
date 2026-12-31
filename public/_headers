@@ -1,0 +1,5 @@
+# Revalidate static chunks during release transitions. Cloudflare applies
+# path-based rules to 404s as well as successful assets; never make a missing
+# chunk immutable (a transient deployment miss could otherwise last a year).
+/_next/static/*
+  Cache-Control: public, max-age=0, must-revalidate
