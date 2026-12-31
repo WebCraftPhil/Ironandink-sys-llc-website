@@ -1,4 +1,5 @@
 import { BRAND } from "./constants";
+import { cleanCampaign } from "./campaign-tags";
 
 export const CONSENT_STORAGE_KEY = "ironink_cookie_consent_v1";
 
@@ -117,18 +118,19 @@ export const CAMPAIGN_STORAGE_KEY = "ironink_campaign_attribution_v1";
 const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign"] as const;
 type CampaignAttribution = Partial<Record<(typeof CAMPAIGN_KEYS)[number], string>>;
 let campaignBlocked = false;
-
-// Campaign tags must be short, non-personal slugs, not emails, URLs or free text.
-function cleanCampaign(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  return /^[A-Za-z0-9][A-Za-z0-9._~+-]{0,99}$/.test(value) ? value : undefined;
-}
+// undefined means consent could not be read; require an explicit grant in that case.
+let blockedConsentVersion: string | null | undefined;
+let memoryCampaign: { consentUpdatedAt: string; campaign: CampaignAttribution } | null = null;
+let sessionReadBlocked = false;
 
 function clearCampaignAttribution(): void {
+  memoryCampaign = null;
   try {
     window.sessionStorage.removeItem(CAMPAIGN_STORAGE_KEY);
+    sessionReadBlocked = false;
   } catch {
-    // Storage may be unavailable; never block the form.
+    // Never read a stale tuple after a failed removal in this page.
+    sessionReadBlocked = true;
   }
 }
 
@@ -140,6 +142,12 @@ export function getCampaignAttribution(): CampaignAttribution {
     consent = parseAnalyticsConsent(window.localStorage.getItem(CONSENT_STORAGE_KEY));
   } catch {
     // Fail closed.
+  }
+  // A newer persisted grant can arrive before this tab handles the storage event.
+  if (campaignBlocked && consent?.analytics && blockedConsentVersion !== undefined &&
+      consent.updatedAt !== blockedConsentVersion) {
+    campaignBlocked = false;
+    blockedConsentVersion = undefined;
   }
   if (campaignBlocked || !consent?.analytics) {
     clearCampaignAttribution();
@@ -156,19 +164,23 @@ export function getCampaignAttribution(): CampaignAttribution {
     // Replace the entire tuple, even if a new campaign supplies only one tag.
     clearCampaignAttribution();
     if (Object.keys(campaign).length) {
+      const captured = { consentUpdatedAt: consent.updatedAt, campaign };
       try {
-        window.sessionStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify({
-          consentUpdatedAt: consent.updatedAt, campaign,
-        }));
+        window.sessionStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(captured));
+        sessionReadBlocked = false;
       } catch {
-        // A tagged form page can still submit its current values.
+        // Consent-bound fallback for navigation within this page only.
+        memoryCampaign = captured;
+        sessionReadBlocked = true;
       }
     }
     return campaign;
   }
 
+  if (memoryCampaign?.consentUpdatedAt === consent.updatedAt) return { ...memoryCampaign.campaign };
+  if (memoryCampaign) clearCampaignAttribution();
   try {
-    const stored = JSON.parse(window.sessionStorage.getItem(CAMPAIGN_STORAGE_KEY) ?? "null");
+    const stored = sessionReadBlocked ? null : JSON.parse(window.sessionStorage.getItem(CAMPAIGN_STORAGE_KEY) ?? "null");
     if (stored?.consentUpdatedAt === consent.updatedAt && stored.campaign) {
       const campaign: CampaignAttribution = {};
       for (const key of CAMPAIGN_KEYS) {
@@ -188,6 +200,11 @@ export function revokeGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim()
   if (typeof window === "undefined") return;
 
   campaignBlocked = true;
+  try {
+    blockedConsentVersion = parseAnalyticsConsent(window.localStorage.getItem(CONSENT_STORAGE_KEY))?.updatedAt ?? null;
+  } catch {
+    blockedConsentVersion = undefined;
+  }
   clearCampaignAttribution();
 
   const win = window as unknown as Record<string, unknown> & {
@@ -224,6 +241,7 @@ export function revokeGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim()
 export function grantGa4Tracking(ga4Id = process.env.NEXT_PUBLIC_GA4_ID?.trim() ?? ""): void {
   if (typeof window === "undefined") return;
   campaignBlocked = false;
+  blockedConsentVersion = undefined;
   getCampaignAttribution();
   const win = window as unknown as Record<string, unknown> & {
     gtag?: (...args: unknown[]) => void;

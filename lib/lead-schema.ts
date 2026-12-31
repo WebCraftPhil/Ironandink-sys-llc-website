@@ -1,3 +1,5 @@
+import { cleanCampaign } from "./campaign-tags";
+
 export type LeadSourcePage = "home" | "demo" | "lead-leak-audit";
 
 export interface AuditBreakdownItem {
@@ -187,9 +189,9 @@ export function validateLeadPayload(raw: unknown): ValidationResult {
       turnstile_action: cleanOptionalString(body.turnstile_action, 32),
       audit_score: auditScore,
       audit_breakdown: auditBreakdown,
-      utm_source: cleanOptionalString(body.utm_source, 100),
-      utm_medium: cleanOptionalString(body.utm_medium, 100),
-      utm_campaign: cleanOptionalString(body.utm_campaign, 100),
+      utm_source: cleanCampaign(body.utm_source),
+      utm_medium: cleanCampaign(body.utm_medium),
+      utm_campaign: cleanCampaign(body.utm_campaign),
     },
   };
 }

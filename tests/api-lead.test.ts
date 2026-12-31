@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handleLeadRetryPost } from "@/app/api/lead/retry/route";
 import { handleLeadPost, type LeadRouteEnv } from "@/app/api/lead/route";
 import { CONSENT_TEXT, CONSENT_VERSION, SMS_CONSENT_TEXT } from "@/lib/constants";
+import { validateLeadPayload } from "@/lib/lead-schema";
 import { SlidingWindowRateLimiter } from "@/lib/rate-limit";
 import { CLOUDFLARE_TEST_SECRET, verifyTurnstileToken } from "@/lib/turnstile";
 
@@ -47,6 +48,15 @@ function makeRequest(body: unknown, ip = "203.0.113.50"): Request {
 }
 
 describe("POST /api/lead", () => {
+  it("drops invalid campaign fields at the API boundary without rejecting the lead", () => {
+    const validated = validateLeadPayload(makePayload({
+      utm_source: "person@example.com", utm_medium: "https://example.com", utm_campaign: "a".repeat(101),
+    }));
+    expect(validated.ok).toBe(true);
+    if (validated.ok) expect(validated.data).toMatchObject({ utm_source: undefined, utm_medium: undefined, utm_campaign: undefined });
+    const valid = validateLeadPayload(makePayload({ utm_source: "meta", utm_medium: "paid_social", utm_campaign: "founding-clients" }));
+    expect(valid.ok && valid.data).toMatchObject({ utm_source: "meta", utm_medium: "paid_social", utm_campaign: "founding-clients" });
+  });
   it("preserves pending delivery state when webhook configuration is missing", async () => {
     const patches: Array<Record<string, unknown>> = [];
     const mockFetch: typeof fetch = async (input, init) => {

@@ -4,6 +4,8 @@ import {
   grantGa4Tracking, revokeGa4Tracking,
 } from "@/lib/analytics";
 
+import { serializeLeadSubmission } from "@/lib/lead-client";
+
 function storage() {
   const data = new Map<string, string>();
   return {
@@ -47,8 +49,9 @@ describe("TRACK-03 campaign attribution", () => {
     consent(true);
     grantGa4Tracking("");
     location.search = "";
-    expect(JSON.parse(JSON.stringify({ source_page: "demo", ...getCampaignAttribution() })))
-      .toEqual({ source_page: "demo", ...campaign });
+    const payload = { source_page: "demo" as const, submission_id: "22222222-2222-4222-8222-222222222222",
+      first_name: "Test", email: "test@example.com", marketing_consent: false, sms_consent: false, turnstile_token: "test" };
+    expect(JSON.parse(serializeLeadSubmission(payload))).toEqual({ ...payload, ...campaign });
     expect(getCampaignAttribution()).toEqual(campaign);
   });
   it("does not recover a tagged landing visited before consent after navigating away", () => {
@@ -111,12 +114,23 @@ describe("TRACK-03 campaign attribution", () => {
     }));
     expect(getCampaignAttribution()).toEqual({ utm_source: "meta" });
   });
-  it("does not block a tagged form when session storage throws", () => {
+  it("recognizes a newly persisted opt-in before the cross-tab storage event", () => {
+    consent(false);
+    revokeGa4Tracking("");
+    consent(true, "new-consent");
+    location.search = tagged;
+    expect(getCampaignAttribution()).toEqual(campaign);
+  });
+  it("preserves the consent-bound in-memory fallback across navigation when session storage throws", () => {
     consent(true);
     Object.defineProperty(window, "sessionStorage", { get() { throw new Error("blocked"); } });
     location.search = tagged;
     expect(getCampaignAttribution()).toEqual(campaign);
     location.search = "";
+    expect(getCampaignAttribution()).toEqual(campaign);
+    consent(false, "withdrawn");
+    expect(getCampaignAttribution()).toEqual({});
+    consent(true, "new-grant");
     expect(getCampaignAttribution()).toEqual({});
   });
   it("does not attach tags when analytics consent storage is inaccessible", () => {
