@@ -12,8 +12,8 @@ export default defineConfig({
       build: {
         rollupOptions: {
           output: {
-            entryFileNames: "_next/static/chunks/r2-[hash].js",
-            chunkFileNames: "_next/static/chunks/r2-[hash].js",
+            entryFileNames: "_next/static/chunks/r3-[hash].js",
+            chunkFileNames: "_next/static/chunks/r3-[hash].js",
           },
         },
       },
