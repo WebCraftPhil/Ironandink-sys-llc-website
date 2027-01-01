@@ -32,8 +32,14 @@ function parseRobots(text: string): RobotsGroup[] {
   return groups;
 }
 
+// "/" and any pattern of only "*" wildcards ("/*", "/*$", "*") disallow every path; "/$" blocks only the home page.
 function blocksWholeSite(group: RobotsGroup): boolean {
-  return group.rules.some(rule => rule.field === "disallow" && (rule.value === "/" || rule.value === "/*"));
+  return group.rules.some(rule => {
+    if (rule.field !== "disallow") return false;
+    const anchored = rule.value.endsWith("$");
+    const pattern = anchored ? rule.value.slice(0, -1) : rule.value;
+    return anchored ? /^\/?\*+$/.test(pattern) : /^(?:\/|\/?\*+)$/.test(pattern);
+  });
 }
 
 // Every <loc> element, allowing a namespace prefix and whitespace inside the tags.
@@ -42,7 +48,7 @@ function sitemapLocations(xml: string): string[] {
 }
 
 function countLocationTags(xml: string): number {
-  return xml.match(/<(?:[\w.-]+:)?loc[\s>]/g)?.length ?? 0;
+  return xml.match(/<(?:[\w.-]+:)?loc[\s/>]/g)?.length ?? 0;
 }
 
 describe("SEO configuration", () => {
@@ -73,9 +79,14 @@ describe("SEO configuration", () => {
   it("catches robots and sitemap output that would hide pages from search", () => {
     const blocked = parseRobots("User-agent: *\nAllow: /\n\nUser-agent: Googlebot\nDISALLOW: / # no crawl\n");
     expect(blocked.filter(blocksWholeSite).map(group => group.agents)).toEqual([["googlebot"]]);
+    for (const rule of ["/*", "/*$", "*"]) {
+      expect(parseRobots(`User-agent: Googlebot\nDisallow: ${rule}\n`).filter(blocksWholeSite)).toHaveLength(1);
+    }
+    expect(parseRobots("User-agent: *\nDisallow: /$\n").filter(blocksWholeSite)).toEqual([]);
     const xml = '<urlset><url><loc>https://a.test/</loc></url><url><loc >https://a.test/</loc></url><url><s:loc>https://a.test/x/</s:loc></url></urlset>';
     expect(sitemapLocations(xml)).toEqual(["https://a.test/", "https://a.test/", "https://a.test/x/"]);
     expect(countLocationTags(xml)).toBe(3);
+    expect(countLocationTags(`${xml}<loc/><s:loc />`)).toBe(5);
   });
   it("uses verified organization details and no private address, reviews, or rating claims", () => {
     const graph = homeStructuredData()["@graph"];
