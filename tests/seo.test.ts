@@ -49,7 +49,21 @@ function blocksWholeSite(group: RobotsGroup): boolean {
   return disallow >= 0 && longest("allow") < disallow;
 }
 
-const withoutComments = (xml: string) => xml.replace(/<!--[\s\S]*?-->/g, "");
+// Drop XML comments so sample tags inside them aren't read as pages. An unclosed comment drops the
+// rest, which then fails the count and URL checks. (Test helper only, not a sanitizer.)
+function withoutComments(xml: string): string {
+  let out = "";
+  let i = 0;
+  while (i < xml.length) {
+    const start = xml.indexOf("<!--", i);
+    if (start === -1) return out + xml.slice(i);
+    out += xml.slice(i, start);
+    const end = xml.indexOf("-->", start + 4);
+    if (end === -1) return out;
+    i = end + 3;
+  }
+  return out;
+}
 
 // Every <loc> element outside XML comments. Allows any namespace prefix (Unicode included) as long as
 // the closing tag uses the same one, and whitespace inside the tags.
