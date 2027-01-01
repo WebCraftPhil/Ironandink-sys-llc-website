@@ -32,23 +32,34 @@ function parseRobots(text: string): RobotsGroup[] {
   return groups;
 }
 
-// "/" and any pattern of only "*" wildcards ("/*", "/*$", "*") disallow every path; "/$" blocks only the home page.
+// A pattern that matches every path: "/" or only "*" wildcards ("/*", "*"), optionally end-anchored
+// with "$" ("/*$"). "/$" matches only the home page.
+function matchesEveryPath(value: string): boolean {
+  const anchored = value.endsWith("$");
+  const pattern = anchored ? value.slice(0, -1) : value;
+  return anchored ? /^\/?\*+$/.test(pattern) : /^(?:\/|\/?\*+)$/.test(pattern);
+}
+
+// RFC 9309: the longest matching rule wins and allow wins a tie, so a whole-site disallow only
+// blocks the site when no whole-site allow in the group is at least as long.
 function blocksWholeSite(group: RobotsGroup): boolean {
-  return group.rules.some(rule => {
-    if (rule.field !== "disallow") return false;
-    const anchored = rule.value.endsWith("$");
-    const pattern = anchored ? rule.value.slice(0, -1) : rule.value;
-    return anchored ? /^\/?\*+$/.test(pattern) : /^(?:\/|\/?\*+)$/.test(pattern);
-  });
+  const longest = (field: RobotsRule["field"]) =>
+    Math.max(-1, ...group.rules.filter(rule => rule.field === field && matchesEveryPath(rule.value)).map(rule => rule.value.length));
+  const disallow = longest("disallow");
+  return disallow >= 0 && longest("allow") < disallow;
 }
 
-// Every <loc> element, allowing a namespace prefix and whitespace inside the tags.
+const withoutComments = (xml: string) => xml.replace(/<!--[\s\S]*?-->/g, "");
+
+// Every <loc> element outside XML comments. Allows any namespace prefix (Unicode included) as long as
+// the closing tag uses the same one, and whitespace inside the tags.
 function sitemapLocations(xml: string): string[] {
-  return [...xml.matchAll(/<(?:[\w.-]+:)?loc(?:\s[^>]*)?>([\s\S]*?)<\/(?:[\w.-]+:)?loc\s*>/g)].map(match => match[1].trim());
+  return [...withoutComments(xml).matchAll(/<((?:[^\s<>\/:!?]+:)?)loc(?:\s[^>]*)?>([\s\S]*?)<\/\1loc\s*>/g)].map(match => match[2].trim());
 }
 
+// Every opening or self-closing <loc> tag outside XML comments, well-formed or not.
 function countLocationTags(xml: string): number {
-  return xml.match(/<(?:[\w.-]+:)?loc[\s/>]/g)?.length ?? 0;
+  return withoutComments(xml).match(/<(?:[^\s<>\/:!?]+:)?loc[\s\/>]/g)?.length ?? 0;
 }
 
 describe("SEO configuration", () => {
@@ -83,10 +94,18 @@ describe("SEO configuration", () => {
       expect(parseRobots(`User-agent: Googlebot\nDisallow: ${rule}\n`).filter(blocksWholeSite)).toHaveLength(1);
     }
     expect(parseRobots("User-agent: *\nDisallow: /$\n").filter(blocksWholeSite)).toEqual([]);
+    expect(parseRobots("User-agent: *\nDisallow: /\nAllow: /\n").filter(blocksWholeSite)).toEqual([]);
+    expect(parseRobots("User-agent: *\nDisallow: /*\nAllow: /\n").filter(blocksWholeSite)).toHaveLength(1);
     const xml = '<urlset><url><loc>https://a.test/</loc></url><url><loc >https://a.test/</loc></url><url><s:loc>https://a.test/x/</s:loc></url></urlset>';
     expect(sitemapLocations(xml)).toEqual(["https://a.test/", "https://a.test/", "https://a.test/x/"]);
     expect(countLocationTags(xml)).toBe(3);
     expect(countLocationTags(`${xml}<loc/><s:loc />`)).toBe(5);
+    const commented = `<!-- e.g. <loc>https://a.test/old/</loc> -->${xml}<é:loc>https://a.test/y/</é:loc>`;
+    expect(sitemapLocations(commented)).toEqual(["https://a.test/", "https://a.test/", "https://a.test/x/", "https://a.test/y/"]);
+    expect(countLocationTags(commented)).toBe(4);
+    const mismatched = "<urlset><a:loc>https://a.test/</b:loc></urlset>";
+    expect(sitemapLocations(mismatched)).toEqual([]);
+    expect(countLocationTags(mismatched)).toBe(1);
   });
   it("uses verified organization details and no private address, reviews, or rating claims", () => {
     const graph = homeStructuredData()["@graph"];
